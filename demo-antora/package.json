@@ -1,0 +1,16 @@
+{
+  "name": "antora-wiki-demo-docs",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Real Antora 3 demo site exercising @antora-supplemental/wiki-bridge, wiki: macros, sticky tables, and manifest fragment export.",
+  "scripts": {
+    "build": "antora antora-playbook.yml",
+    "typecheck": "echo ok",
+    "test": "node --test build-check.test.mjs"
+  },
+  "dependencies": {
+    "@antora-supplemental/wiki-bridge": "workspace:*",
+    "antora": "^3.1.14"
+  }
+}

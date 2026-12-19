@@ -1,0 +1,58 @@
+# Allow-list .gitignore: deny everything, then explicitly allow tracked files.
+*
+!*/
+
+# Root config & docs
+!.gitignore
+!.editorconfig
+!LICENSE
+!README.adoc
+!package.json
+!pnpm-workspace.yaml
+!pnpm-lock.yaml
+!tsconfig.base.json
+!.env.example
+!docs/
+!docs/**
+!preview.png
+!registry/
+!registry/**
+
+# Workspace packages
+!packages/
+!packages/**
+
+# Demo Antora 3 site (sources only)
+!demo-antora/
+!demo-antora/**
+
+# Upstream MediaWiki patches & custom build recipe
+!upstream-mediawiki-patch/
+!upstream-mediawiki-patch/**
+
+# Explicitly exclude generated, local, and secret artifacts
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+build/
+**/build/
+.wrangler/
+**/.wrangler/
+.netlify/
+**/.netlify/
+.dev.vars
+**/.dev.vars
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.log
+packages/wiki-app/public/assets/fonts/
+packages/wiki-app/public/assets/shell/

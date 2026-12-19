@@ -1,0 +1,570 @@
+/*
+ * Shared Hybrid Container & Cross-Surface Chrome (@antora-supplemental/hybrid-shell)
+ *
+ * Designed to bridge Antora 3 (Valentus theme) and the MediaWiki Vector 2022 live wiki
+ * WITHOUT duplicating Valentus or colliding with its stylesheet rules.
+ *
+ * Inherits --cs-* / --valentus-* tokens directly when present, and falls back to the
+ * exact DevCentr/Valentus 4 palette otherwise.
+ */
+
+:root {
+  --hybrid-canvas: var(--cs-canvas, var(--valentus-canvas, #f3f5f8));
+  --hybrid-elevated: var(--cs-elevated, var(--valentus-elevated, #ffffff));
+  --hybrid-surface-subtle: #f8f9fb;
+  --hybrid-ink: var(--cs-ink, var(--valentus-ink, #141820));
+  --hybrid-ink-muted: var(--cs-ink-muted, var(--valentus-ink-muted, #5a6270));
+  --hybrid-border: var(--cs-border, var(--valentus-border, #d9dee7));
+  --hybrid-border-strong: #c2cad6;
+  --hybrid-accent: var(--valentus-accent, var(--cs-accent, #127266));
+  --hybrid-accent-hover: var(--valentus-accent-hover, var(--cs-accent-hover, #0f766e));
+  --hybrid-accent-soft: var(--valentus-accent-soft, var(--cs-accent-soft, rgba(18, 114, 102, 0.08)));
+  --hybrid-accent-ring: rgba(18, 114, 102, 0.28);
+  --hybrid-code-bg: var(--cs-code-bg, #151a24);
+  --hybrid-code-fg: var(--cs-code-fg, #e8ecf2);
+
+  --hybrid-topbar-h: 3.25rem;
+  --hybrid-sticky-top: var(--hybrid-topbar-h);
+  --hybrid-radius: 12px;
+  --hybrid-radius-sm: 6px;
+  --hybrid-shadow-frame: 0 1px 2px rgba(20, 24, 32, 0.05), 0 8px 28px rgba(20, 24, 32, 0.04);
+  --hybrid-shadow-pop: 0 12px 32px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
+
+  --hybrid-font-sans: "Source Sans 3 Variable", "Source Sans 3", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --hybrid-font-display: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", var(--hybrid-font-sans);
+  --hybrid-font-serif: "Newsreader Variable", "Newsreader", "Linux Libertine", "Georgia", "Times", serif;
+  --hybrid-font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+
+  --hybrid-status-live-bg: rgba(18, 114, 102, 0.11);
+  --hybrid-status-live-fg: #0d5a50;
+  --hybrid-status-docs-bg: rgba(33, 126, 231, 0.1);
+  --hybrid-status-docs-fg: #1d4ed8;
+  --hybrid-status-warn-bg: rgba(217, 119, 6, 0.12);
+  --hybrid-status-warn-fg: #92400e;
+  --hybrid-status-danger-bg: rgba(211, 47, 47, 0.12);
+  --hybrid-status-danger-fg: #b91c1c;
+}
+
+html.dark-theme,
+html.skin-theme-clientpref-night {
+  color-scheme: dark;
+  --hybrid-canvas: var(--cs-canvas, var(--valentus-canvas, #0b0e13));
+  --hybrid-elevated: var(--cs-elevated, var(--valentus-elevated, #141a22));
+  --hybrid-surface-subtle: #19212c;
+  --hybrid-ink: var(--cs-ink, var(--valentus-ink, #e8ebf0));
+  --hybrid-ink-muted: var(--cs-ink-muted, var(--valentus-ink-muted, #9aa3b2));
+  --hybrid-border: var(--cs-border, var(--valentus-border, rgba(255, 255, 255, 0.1)));
+  --hybrid-border-strong: rgba(255, 255, 255, 0.19);
+  --hybrid-accent: var(--valentus-accent, var(--cs-accent, #2dd4bf));
+  --hybrid-accent-hover: var(--valentus-accent-hover, var(--cs-accent-hover, #5eead4));
+  --hybrid-accent-soft: var(--valentus-accent-soft, var(--cs-accent-soft, rgba(45, 212, 191, 0.13)));
+  --hybrid-accent-ring: rgba(45, 212, 191, 0.32);
+  --hybrid-code-bg: var(--cs-code-bg, #080b10);
+  --hybrid-code-fg: var(--cs-code-fg, #e8ecf2);
+  --hybrid-shadow-frame: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 10px 30px rgba(0, 0, 0, 0.35);
+  --hybrid-shadow-pop: 0 14px 36px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
+
+  --hybrid-status-live-bg: rgba(45, 212, 191, 0.14);
+  --hybrid-status-live-fg: #5eead4;
+  --hybrid-status-docs-bg: rgba(96, 165, 250, 0.15);
+  --hybrid-status-docs-fg: #93c5fd;
+  --hybrid-status-warn-bg: rgba(251, 191, 36, 0.15);
+  --hybrid-status-warn-fg: #fcd34d;
+  --hybrid-status-danger-bg: rgba(248, 113, 113, 0.16);
+  --hybrid-status-danger-fg: #fca5a5;
+}
+
+/* When embedded inside Antora Valentus docs pages, stack sticky headers cleanly below Valentus mast */
+body.valentus-body-host,
+.valentus-header ~ .valentus-shell {
+  --hybrid-sticky-top: var(--valentus-mast-total, 6.25rem);
+}
+
+/* Shared Hybrid Top Bar — used natively on Wiki and injected as a compact bar on Antora docs */
+.hybrid-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: var(--hybrid-topbar-h);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0 1rem;
+  background: color-mix(in srgb, var(--hybrid-elevated) 92%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-top: 2px solid var(--hybrid-accent);
+  border-bottom: 1px solid var(--hybrid-border);
+  color: var(--hybrid-ink);
+  font-family: var(--hybrid-font-sans);
+  box-sizing: border-box;
+}
+
+.hybrid-topbar-inner {
+  width: 100%;
+  max-width: 1580px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.hybrid-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  text-decoration: none;
+  color: var(--hybrid-ink);
+  font-family: var(--hybrid-font-display);
+  font-weight: 700;
+  font-size: 0.98rem;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.hybrid-brand:hover {
+  color: var(--hybrid-accent);
+  text-decoration: none;
+}
+
+.hybrid-brand-mark {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, var(--hybrid-accent), #0d9488);
+  color: #ffffff;
+  font-family: var(--hybrid-font-serif);
+  font-weight: 700;
+  font-size: 0.95rem;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+  flex-shrink: 0;
+}
+
+html.dark-theme .hybrid-brand-mark,
+html.skin-theme-clientpref-night .hybrid-brand-mark {
+  background: linear-gradient(135deg, #14b8a6, #2dd4bf);
+  color: #06211e;
+}
+
+.hybrid-brand-sub {
+  font-weight: 500;
+  color: var(--hybrid-ink-muted);
+  font-size: 0.78rem;
+  letter-spacing: 0.01em;
+}
+
+/* Cross-surface Docs | Wiki pill switcher */
+.hybrid-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--hybrid-canvas);
+  border: 1px solid var(--hybrid-border);
+  flex-shrink: 0;
+}
+
+.hybrid-switcher-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.65rem;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-decoration: none;
+  color: var(--hybrid-ink-muted);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.hybrid-switcher-link:hover {
+  color: var(--hybrid-ink);
+  text-decoration: none;
+}
+
+.hybrid-switcher-link.is-active {
+  background: var(--hybrid-elevated);
+  color: var(--hybrid-accent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+/* Unified Search Omnibox */
+.hybrid-search-wrap {
+  position: relative;
+  flex: 1 1 28rem;
+  max-width: 38rem;
+  min-width: 120px;
+  margin-inline: auto;
+}
+
+.hybrid-search-form {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 2.05rem;
+  padding: 0 0.5rem 0 0.65rem;
+  border: 1px solid var(--hybrid-border);
+  border-radius: 8px;
+  background: var(--hybrid-canvas);
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.hybrid-search-form:focus-within {
+  border-color: var(--hybrid-accent);
+  background: var(--hybrid-elevated);
+  box-shadow: 0 0 0 3px var(--hybrid-accent-ring);
+}
+
+.hybrid-search-icon {
+  color: var(--hybrid-ink-muted);
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.hybrid-search-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--hybrid-ink);
+  font-family: var(--hybrid-font-sans);
+  font-size: 0.88rem;
+  outline: none;
+  padding: 0;
+}
+
+.hybrid-search-input::placeholder {
+  color: var(--hybrid-ink-muted);
+}
+
+.hybrid-kbd {
+  font-family: var(--hybrid-font-mono);
+  font-size: 0.68rem;
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  border: 1px solid var(--hybrid-border);
+  background: var(--hybrid-elevated);
+  color: var(--hybrid-ink-muted);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.hybrid-search-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  background: var(--hybrid-elevated);
+  border: 1px solid var(--hybrid-border);
+  border-radius: 10px;
+  box-shadow: var(--hybrid-shadow-pop);
+  max-height: 28rem;
+  overflow-y: auto;
+  z-index: 60;
+  padding: 0.35rem;
+}
+
+.hybrid-search-dropdown[hidden] {
+  display: none;
+}
+
+.hybrid-search-group-label {
+  font-size: 0.69rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--hybrid-ink-muted);
+  padding: 0.45rem 0.65rem 0.25rem;
+}
+
+.hybrid-search-hit {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.48rem 0.65rem;
+  border-radius: 7px;
+  text-decoration: none;
+  color: var(--hybrid-ink);
+}
+
+.hybrid-search-hit:hover,
+.hybrid-search-hit.is-selected {
+  background: var(--hybrid-accent-soft);
+  text-decoration: none;
+}
+
+.hybrid-search-hit-head {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 600;
+  font-size: 0.88rem;
+}
+
+.hybrid-search-hit-snippet {
+  font-size: 0.78rem;
+  color: var(--hybrid-ink-muted);
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.hybrid-search-empty {
+  padding: 0.9rem;
+  text-align: center;
+  font-size: 0.84rem;
+  color: var(--hybrid-ink-muted);
+}
+
+/* Top bar actions */
+.hybrid-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.hybrid-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  height: 2rem;
+  padding: 0 0.7rem;
+  border-radius: 7px;
+  border: 1px solid var(--hybrid-border);
+  background: var(--hybrid-elevated);
+  color: var(--hybrid-ink);
+  font-family: var(--hybrid-font-sans);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.hybrid-btn:hover {
+  background: var(--hybrid-surface-subtle);
+  border-color: var(--hybrid-border-strong);
+  text-decoration: none;
+  color: var(--hybrid-ink);
+}
+
+.hybrid-btn:focus-visible,
+.hybrid-icon-btn:focus-visible,
+.hybrid-switcher-link:focus-visible {
+  outline: 2px solid var(--hybrid-accent);
+  outline-offset: 2px;
+}
+
+.hybrid-btn-primary {
+  background: var(--hybrid-accent);
+  border-color: var(--hybrid-accent);
+  color: #ffffff;
+}
+
+.hybrid-btn-primary:hover {
+  background: var(--hybrid-accent-hover);
+  border-color: var(--hybrid-accent-hover);
+  color: #ffffff;
+}
+
+html.dark-theme .hybrid-btn-primary,
+html.skin-theme-clientpref-night .hybrid-btn-primary {
+  color: #06211e;
+}
+
+html.dark-theme .hybrid-btn-primary:hover,
+html.skin-theme-clientpref-night .hybrid-btn-primary:hover {
+  color: #041513;
+}
+
+.hybrid-icon-btn {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--hybrid-ink-muted);
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.hybrid-icon-btn:hover {
+  background: var(--hybrid-canvas);
+  color: var(--hybrid-ink);
+  border-color: var(--hybrid-border);
+}
+
+.hybrid-icon-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Shared outer elevated container framing the wiki workspace inside DevCentr canvas */
+.hybrid-container {
+  max-width: 1580px;
+  margin: 0.9rem auto 1.5rem;
+  padding: 0 0.9rem;
+  box-sizing: border-box;
+}
+
+.hybrid-container-card {
+  background: var(--hybrid-elevated);
+  border: 1px solid var(--hybrid-border);
+  border-radius: var(--hybrid-radius);
+  box-shadow: var(--hybrid-shadow-frame);
+}
+
+/* Epistemic status badges */
+.hybrid-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  font-family: var(--hybrid-font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.hybrid-badge-live {
+  background: var(--hybrid-status-live-bg);
+  color: var(--hybrid-status-live-fg);
+}
+
+.hybrid-badge-docs {
+  background: var(--hybrid-status-docs-bg);
+  color: var(--hybrid-status-docs-fg);
+}
+
+.hybrid-badge-warn {
+  background: var(--hybrid-status-warn-bg);
+  color: var(--hybrid-status-warn-fg);
+}
+
+.hybrid-badge-danger {
+  background: var(--hybrid-status-danger-bg);
+  color: var(--hybrid-status-danger-fg);
+}
+
+.hybrid-badge-neutral {
+  background: var(--hybrid-canvas);
+  color: var(--hybrid-ink-muted);
+  border: 1px solid var(--hybrid-border);
+}
+
+/* Compact bridge banner injected inside Antora 3 static pages */
+.hybrid-docs-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.42rem 1rem;
+  background: var(--hybrid-accent-soft);
+  border-bottom: 1px solid color-mix(in srgb, var(--hybrid-accent) 22%, var(--hybrid-border));
+  font-family: var(--hybrid-font-sans);
+  font-size: 0.8rem;
+  color: var(--hybrid-ink);
+}
+
+.hybrid-docs-strip a {
+  color: var(--hybrid-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.hybrid-docs-strip a:hover {
+  text-decoration: underline;
+}
+
+/* Footer matching partner-org-entrypoints rule */
+.hybrid-footer {
+  max-width: 1580px;
+  margin: 0 auto;
+  padding: 1.25rem 1.25rem 2.25rem;
+  border-top: 1px solid var(--hybrid-border);
+  font-family: var(--hybrid-font-sans);
+  font-size: 0.82rem;
+  color: var(--hybrid-ink-muted);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+}
+
+.hybrid-footer a {
+  color: var(--hybrid-accent);
+  text-decoration: none;
+}
+
+.hybrid-footer a:hover {
+  text-decoration: underline;
+}
+
+.hybrid-footer-related-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin: 0 0 0.25rem;
+  color: var(--hybrid-ink-muted);
+}
+
+.hybrid-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+  align-items: center;
+}
+
+@media (max-width: 900px) {
+  .hybrid-brand-sub,
+  .hybrid-kbd {
+    display: none;
+  }
+  .hybrid-container {
+    margin: 0;
+    padding: 0;
+  }
+  .hybrid-container-card {
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+  }
+}
+
+@media print {
+  .hybrid-topbar,
+  .hybrid-docs-strip,
+  .hybrid-footer {
+    display: none !important;
+  }
+  .hybrid-container {
+    margin: 0;
+    padding: 0;
+  }
+  .hybrid-container-card {
+    border: 0;
+    box-shadow: none;
+  }
+}

@@ -1,0 +1,276 @@
+import { escapeHtml, parseTitle, slugToHref, type ContentModel } from "@antora-supplemental/wikitext-engine";
+
+export function renderEditorBody(opts: {
+  title: string;
+  initialContent: string;
+  contentModel: ContentModel;
+  baseRevId: number | null;
+  section: number;
+  canEdit: boolean;
+  isNew: boolean;
+}): string {
+  const parsed = parseTitle(opts.title);
+  const readHref = slugToHref(parsed.slug);
+
+  const authNotice = !opts.canEdit
+    ? `<div class="mw-message-box mw-message-box-warning"><div class="ambox-title">Read-only preview</div><p>Editing requires authentication under the current wiki edit policy. <a href="/wiki/Special:Login">Log in</a> or change the policy in <a href="/wiki/Special:Settings">Special:Settings</a>.</p></div>`
+    : "";
+
+  const models: Array<{ id: ContentModel; label: string }> = [
+    { id: "wikitext", label: "MediaWiki Wikitext" },
+    { id: "markdown", label: "Markdown (GFM + Wikilinks)" },
+    { id: "asciidoc", label: "AsciiDoc (Antora)" },
+    { id: "json", label: "JSON / TemplateData" },
+    { id: "css", label: "CSS / TemplateStyles" },
+    { id: "plain", label: "Plain Text" },
+  ];
+
+  return `<article class="mw-body">
+    <div class="vector-page-titlebar">
+      <h1 class="firstHeading">${opts.isNew ? "Creating" : opts.section > 0 ? `Editing section ${opts.section} of` : "Editing"} ${escapeHtml(parsed.fullTitle)}</h1>
+      <div class="vector-page-titlebar-meta">
+        <a class="hybrid-btn" href="${readHref}">Cancel</a>
+      </div>
+    </div>
+
+    ${authNotice}
+
+    <form id="mw-edit-form" class="mw-editor-shell" data-slug="${escapeHtml(parsed.slug)}" data-title="${escapeHtml(parsed.fullTitle)}">
+      <input type="hidden" id="mw-base-rev" value="${opts.baseRevId ?? ""}" />
+      <input type="hidden" id="mw-section-idx" value="${opts.section}" />
+
+      <div class="mw-editor-toolbar" role="toolbar" aria-label="Formatting toolbar">
+        <button type="button" class="mw-tool-btn" data-insert="bold" title="Bold"><strong>B</strong></button>
+        <button type="button" class="mw-tool-btn" data-insert="italic" title="Italic"><em>I</em></button>
+        <button type="button" class="mw-tool-btn" data-insert="h2">H2</button>
+        <button type="button" class="mw-tool-btn" data-insert="h3">H3</button>
+        <button type="button" class="mw-tool-btn" data-insert="link">[[Link]]</button>
+        <button type="button" class="mw-tool-btn" data-insert="docs-link">[[docs:]]</button>
+        <button type="button" class="mw-tool-btn" data-open-modal="antora">Antora Fragment</button>
+        <button type="button" class="mw-tool-btn" data-open-modal="template">Template</button>
+        <button type="button" class="mw-tool-btn" data-open-modal="table">Sticky Table</button>
+        <button type="button" class="mw-tool-btn" data-insert="code">Code</button>
+        <button type="button" class="mw-tool-btn" data-insert="ref">&lt;ref&gt;</button>
+        <button type="button" class="mw-tool-btn" data-insert="sig">~~~~</button>
+        <span style="flex:1"></span>
+        <select id="mw-content-model" class="mw-select" style="height:1.8rem;font-size:0.78rem;" aria-label="Content model">
+          ${models.map((m) => `<option value="${m.id}"${m.id === opts.contentModel ? " selected" : ""}>${escapeHtml(m.label)}</option>`).join("")}
+        </select>
+        <button type="button" class="mw-tool-btn" id="mw-toggle-split">Split preview</button>
+      </div>
+
+      <div id="mw-editor-panes" class="mw-editor-panes is-split">
+        <textarea id="mw-editor-textarea" class="mw-editor-textarea" spellcheck="true" ${opts.canEdit ? "" : "readonly"}>${escapeHtml(opts.initialContent)}</textarea>
+        <div id="mw-editor-preview" class="mw-editor-preview mw-parser-output">
+          <p style="color:var(--color-subtle)">Live preview loading…</p>
+        </div>
+      </div>
+
+      <div id="mw-diff-output" style="margin-top:0.85rem;" hidden></div>
+
+      <div class="mw-editor-meta">
+        <label style="flex:1 1 18rem;display:flex;flex-direction:column;gap:0.2rem;font-size:0.8rem;">
+          <span>Edit summary</span>
+          <input id="mw-edit-summary" class="mw-input" type="text" placeholder="Briefly describe your change…" maxlength="300" />
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:0.35rem;font-size:0.84rem;margin-top:1.1rem;">
+          <input id="mw-minor-edit" type="checkbox" /> Minor edit
+        </label>
+        <div style="display:flex;gap:0.45rem;margin-top:1.1rem;">
+          <button type="button" class="hybrid-btn" id="mw-show-diff">Show changes</button>
+          <button type="submit" class="hybrid-btn hybrid-btn-primary" id="mw-save-btn" ${opts.canEdit ? "" : "disabled"}>Save page</button>
+        </div>
+      </div>
+      <div id="mw-edit-status" style="margin-top:0.5rem;font-size:0.85rem;"></div>
+    </form>
+
+    <!-- Modals -->
+    <div id="mw-modal-backdrop" class="mw-modal-backdrop" hidden>
+      <div class="mw-modal" role="dialog" aria-modal="true">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem;">
+          <h3 id="mw-modal-title" style="margin:0;">Insert</h3>
+          <button type="button" class="hybrid-icon-btn" id="mw-modal-close" aria-label="Close">&times;</button>
+        </div>
+        <div id="mw-modal-body"></div>
+      </div>
+    </div>
+  </article>
+
+  <script>
+  (function () {
+    const form = document.getElementById('mw-edit-form');
+    const ta = document.getElementById('mw-editor-textarea');
+    const prev = document.getElementById('mw-editor-preview');
+    const panes = document.getElementById('mw-editor-panes');
+    const modelSel = document.getElementById('mw-content-model');
+    const diffOut = document.getElementById('mw-diff-output');
+    const statusEl = document.getElementById('mw-edit-status');
+    const slug = form.dataset.slug;
+    const title = form.dataset.title;
+    let timer = null;
+
+    function insertText(before, after, placeholder) {
+      const s = ta.selectionStart, e = ta.selectionEnd;
+      const sel = ta.value.slice(s, e) || placeholder || '';
+      ta.value = ta.value.slice(0, s) + before + sel + (after || '') + ta.value.slice(e);
+      ta.focus();
+      ta.selectionStart = s + before.length;
+      ta.selectionEnd = s + before.length + sel.length;
+      schedulePreview();
+    }
+
+    async function refreshPreview() {
+      if (prev.hidden) return;
+      try {
+        const res = await fetch('/api/v1/preview', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title, content: ta.value, contentModel: modelSel.value }),
+        });
+        const data = await res.json();
+        prev.innerHTML = data.html || '';
+        if (window.AntoraWikiStickyTables) window.AntoraWikiStickyTables.enhance(prev);
+      } catch {}
+    }
+
+    function schedulePreview() {
+      clearTimeout(timer);
+      timer = setTimeout(refreshPreview, 240);
+    }
+
+    ta.addEventListener('input', schedulePreview);
+    modelSel.addEventListener('change', refreshPreview);
+    refreshPreview();
+
+    document.getElementById('mw-toggle-split').addEventListener('click', () => {
+      const split = panes.classList.toggle('is-split');
+      prev.hidden = !split;
+      if (split) refreshPreview();
+    });
+
+    document.querySelectorAll('[data-insert]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.insert;
+        if (k === 'bold') insertText("'''", "'''", 'bold text');
+        else if (k === 'italic') insertText("''", "''", 'italic text');
+        else if (k === 'h2') insertText('\n== ', ' ==\n', 'Section heading');
+        else if (k === 'h3') insertText('\n=== ', ' ===\n', 'Subsection');
+        else if (k === 'link') insertText('[[', ']]', 'Page_Title|Display text');
+        else if (k === 'docs-link') insertText('[[docs:', ']]', '1.0@wiki-demo:ROOT:index.adoc|Docs');
+        else if (k === 'code') insertText('<syntaxhighlight lang="typescript">\n', '\n</syntaxhighlight>', '// code');
+        else if (k === 'ref') insertText('<ref>', '</ref>', 'Citation source');
+        else if (k === 'sig') insertText('~~~~', '', '');
+      });
+    });
+
+    const backdrop = document.getElementById('mw-modal-backdrop');
+    const modalTitle = document.getElementById('mw-modal-title');
+    const modalBody = document.getElementById('mw-modal-body');
+    const closeModal = () => { backdrop.hidden = true; };
+    document.getElementById('mw-modal-close').addEventListener('click', closeModal);
+    backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeModal(); });
+
+    document.querySelectorAll('[data-open-modal]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const kind = btn.dataset.openModal;
+        backdrop.hidden = false;
+        if (kind === 'table') {
+          modalTitle.textContent = 'Insert Sticky Wikitable';
+          modalBody.innerHTML = '<div style="display:grid;gap:0.6rem;">' +
+            '<label>Rows: <input id="tbl-rows" type="number" class="mw-input" value="4" min="1" max="50" style="width:5rem"></label>' +
+            '<label>Columns: <input id="tbl-cols" type="number" class="mw-input" value="3" min="1" max="12" style="width:5rem"></label>' +
+            '<label><input id="tbl-sticky" type="checkbox" checked> Sticky header</label>' +
+            '<label><input id="tbl-sort" type="checkbox" checked> Sortable columns</label>' +
+            '<button type="button" class="hybrid-btn hybrid-btn-primary" id="tbl-go">Insert table</button></div>';
+          document.getElementById('tbl-go').onclick = () => {
+            const rows = Math.max(1, parseInt(document.getElementById('tbl-rows').value, 10) || 4);
+            const cols = Math.max(1, parseInt(document.getElementById('tbl-cols').value, 10) || 3);
+            const classes = ['wikitable'];
+            if (document.getElementById('tbl-sort').checked) classes.push('sortable');
+            if (document.getElementById('tbl-sticky').checked) classes.push('sticky-header');
+            let wt = '\n{| class="' + classes.join(' ') + '"\n|+ Table caption\n! ' + Array.from({length: cols}, (_, i) => 'Header ' + (i+1)).join(' !! ') + '\n';
+            for (let r = 0; r < rows; r++) {
+              wt += '|-\n| ' + Array.from({length: cols}, (_, c) => 'Row ' + (r+1) + ' Col ' + (c+1)).join(' || ') + '\n';
+            }
+            wt += '|}\n';
+            insertText(wt, '', '');
+            closeModal();
+          };
+        } else if (kind === 'template') {
+          modalTitle.textContent = 'Insert MediaWiki Template';
+          const res = await fetch('/api/v1/templates');
+          const data = await res.json();
+          const list = (data.templates || []).map((t) => {
+            const short = t.full_title.replace(/^Template:/, '');
+            return '<button type="button" class="mw-tool-btn" style="margin:0.2rem;" data-tpl="' + short + '">' + short + '</button>';
+          }).join('');
+          modalBody.innerHTML = '<div>' + (list || 'No templates found.') + '</div>';
+          modalBody.querySelectorAll('[data-tpl]').forEach((b) => {
+            b.onclick = () => { insertText('{{' + b.dataset.tpl + '|', '}}', 'value'); closeModal(); };
+          });
+        } else if (kind === 'antora') {
+          modalTitle.textContent = 'Embed Antora 3 Fragment';
+          const res = await fetch('/api/v1/antora/pages');
+          const data = await res.json();
+          const pages = data.pages || [];
+          if (!pages.length) {
+            modalBody.innerHTML = '<p>No Antora manifest ingested yet. Run <code>antora-wiki antora-sync</code> to populate docs coordinates.</p>';
+          } else {
+            modalBody.innerHTML = pages.map((p) =>
+              '<div style="padding:0.45rem;border-bottom:1px solid var(--border-color-muted);display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">' +
+              '<div><strong>' + p.title + '</strong><br><code style="font-size:0.75rem;">' + p.coord + '</code></div>' +
+              '<button type="button" class="mw-tool-btn" data-coord="' + p.coord + '">Embed</button></div>'
+            ).join('');
+            modalBody.querySelectorAll('[data-coord]').forEach((b) => {
+              b.onclick = () => { insertText('{{#antora:' + b.dataset.coord + '}}', '', ''); closeModal(); };
+            });
+          }
+        }
+      });
+    });
+
+    document.getElementById('mw-show-diff').addEventListener('click', async () => {
+      const res = await fetch('/api/v1/diff/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slug, content: ta.value, section: Number(document.getElementById('mw-section-idx').value || 0) }),
+      });
+      const data = await res.json();
+      diffOut.innerHTML = '<h3 style="margin:0 0 0.35rem;">Changes Preview</h3>' + (data.html || '');
+      diffOut.hidden = false;
+    });
+
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      statusEl.textContent = 'Saving…';
+      const saveBtn = document.getElementById('mw-save-btn');
+      saveBtn.disabled = true;
+      try {
+        const res = await fetch('/api/v1/pages/' + encodeURIComponent(slug), {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title,
+            content: ta.value,
+            contentModel: modelSel.value,
+            summary: document.getElementById('mw-edit-summary').value,
+            isMinor: document.getElementById('mw-minor-edit').checked,
+            baseRevId: document.getElementById('mw-base-rev').value ? Number(document.getElementById('mw-base-rev').value) : null,
+            section: Number(document.getElementById('mw-section-idx').value || 0),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          statusEl.innerHTML = '<span style="color:var(--color-destructive);">Error: ' + (data.error || res.statusText) + '</span>';
+          saveBtn.disabled = false;
+          return;
+        }
+        window.location.href = '/wiki/' + encodeURIComponent(slug).replace(/%3A/gi, ':');
+      } catch (err) {
+        statusEl.textContent = 'Network error: ' + err.message;
+        saveBtn.disabled = false;
+      }
+    });
+  })();
+  </script>`;
+}

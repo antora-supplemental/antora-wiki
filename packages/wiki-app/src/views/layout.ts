@@ -1,0 +1,319 @@
+import { escapeHtml, slugToHref, type TocEntry } from "@antora-supplemental/wikitext-engine";
+import type { AuthUser } from "../auth/auth.js";
+
+export interface TreeItem {
+  full_title: string;
+  slug: string;
+  namespace: number;
+}
+
+export interface LayoutOptions {
+  title: string;
+  siteName: string;
+  docsBaseUrl: string;
+  publicUrl: string;
+  canonicalPath: string;
+  stickyTablesDefault: boolean;
+  auth: AuthUser;
+  toc?: TocEntry[];
+  treePages?: TreeItem[];
+  currentSlug?: string;
+  pageStyles?: string[];
+  description?: string;
+  schemaType?: "WebSite" | "TechArticle" | "Article";
+  breadcrumbs?: Array<{ name: string; url: string }>;
+  bodyHtml: string;
+  extraHead?: string;
+  extraScripts?: string;
+  isContentPage?: boolean;
+}
+
+const NS_LABELS: Record<number, string> = {
+  0: "Main",
+  102: "Reference",
+  104: "Guide",
+  100: "Docs",
+  4: "Project",
+  12: "Help",
+  10: "Templates",
+  1: "Talk",
+};
+
+function renderPageTree(pages: TreeItem[], currentSlug?: string): string {
+  const grouped = new Map<number, TreeItem[]>();
+  for (const p of pages) {
+    if (p.namespace === 10 && p.slug !== "Template:Infobox" && p.slug !== "Template:Ambox" && p.slug !== "Template:Docs_moved" && p.slug !== "Template:Sticky_header") {
+      continue;
+    }
+    const list = grouped.get(p.namespace) || [];
+    list.push(p);
+    grouped.set(p.namespace, list);
+  }
+  const order = [0, 102, 104, 4, 100, 12, 1, 10];
+  let html = "";
+  for (const ns of order) {
+    const list = grouped.get(ns);
+    if (!list || !list.length) continue;
+    html += `<div class="mw-tree-ns"><div class="mw-tree-ns-title">${escapeHtml(NS_LABELS[ns] || `NS ${ns}`)}</div><ul class="mw-tree-list">`;
+    for (const item of list.slice(0, 30)) {
+      const cls = item.slug === currentSlug ? ' class="is-current"' : "";
+      const label = item.full_title.includes(":") ? item.full_title.split(":").slice(1).join(":") : item.full_title;
+      html += `<li><a href="${slugToHref(item.slug)}"${cls} title="${escapeHtml(item.full_title)}">${escapeHtml(label)}</a></li>`;
+    }
+    html += `</ul></div>`;
+  }
+  return html;
+}
+
+export function renderLayout(opts: LayoutOptions): string {
+  const canonicalUrl = `${opts.publicUrl.replace(/\/$/, "")}${opts.canonicalPath}`;
+  const fullTitle = opts.title === opts.siteName ? opts.siteName : `${opts.title} — ${opts.siteName}`;
+  const toc = opts.toc || [];
+  const stickyDefault = opts.stickyTablesDefault ? "on" : "off";
+  const schemaGraph: Record<string, unknown>[] = [
+    {
+      "@type": "Organization",
+      name: "antora-supplemental",
+      url: "https://antora-supplemental.org/",
+    },
+    {
+      "@type": "WebSite",
+      name: opts.siteName,
+      url: opts.publicUrl,
+      potentialAction: {
+        "@type": "SearchAction",
+        target: `${opts.publicUrl.replace(/\/$/, "")}/wiki/Special:Search?q={search_term_string}`,
+        "query-input": "required name=search_term_string",
+      },
+    },
+  ];
+  if (opts.isContentPage) {
+    schemaGraph.push({
+      "@type": opts.schemaType || "TechArticle",
+      headline: opts.title,
+      url: canonicalUrl,
+      description: opts.description || `${opts.title} on ${opts.siteName}`,
+      isPartOf: { "@type": "WebSite", name: opts.siteName, url: opts.publicUrl },
+    });
+  }
+  if (opts.breadcrumbs && opts.breadcrumbs.length) {
+    schemaGraph.push({
+      "@type": "BreadcrumbList",
+      itemListElement: opts.breadcrumbs.map((b, idx) => ({
+        "@type": "ListItem",
+        position: idx + 1,
+        name: b.name,
+        item: `${opts.publicUrl.replace(/\/$/, "")}${b.url}`,
+      })),
+    });
+  }
+  const jsonLd = JSON.stringify({ "@context": "https://schema.org", "@graph": schemaGraph });
+
+  const tocHtml = toc.length
+    ? `<ul class="vector-toc-list"><li><a href="#top"><strong>(Top)</strong></a></li>${toc
+        .map(
+          (t) =>
+            `<li class="vector-toc-level-${t.level}"><a href="#${escapeHtml(t.id)}">${escapeHtml(t.text)}</a></li>`
+        )
+        .join("")}</ul>`
+    : `<p style="color:var(--color-subtle);font-size:0.8rem;margin:0.4rem 0.25rem;">No headings on this page.</p>`;
+
+  const customStyles = (opts.pageStyles || []).length
+    ? `<style>${(opts.pageStyles || []).join("\n")}</style>`
+    : "";
+
+  const authControl =
+    opts.auth.via !== "none"
+      ? `<a class="hybrid-btn" href="/wiki/Special:Settings" title="Signed in as ${escapeHtml(opts.auth.username)}">${escapeHtml(opts.auth.username)}</a><form method="post" action="/special/logout" style="display:inline;margin:0"><button class="hybrid-icon-btn" type="submit" title="Log out" aria-label="Log out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></button></form>`
+      : `<a class="hybrid-btn" href="/wiki/Special:Login">Log in</a>`;
+
+  return `<!DOCTYPE html>
+<html lang="en" class="vector-feature-custom-font-size-clientpref-1" data-sticky-tables="${stickyDefault}">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${escapeHtml(fullTitle)}</title>
+  <meta name="description" content="${escapeHtml(opts.description || `${opts.title} — Hybrid Antora 3 + MediaWiki living reference wiki.`)}" />
+  <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
+  <script>
+    (function () {
+      try {
+        var m = localStorage.getItem('antora-theme-mode') || 'system';
+        var dark = m === 'dark' || (m === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        if (dark) {
+          document.documentElement.classList.add('dark-theme', 'skin-theme-clientpref-night');
+          document.documentElement.setAttribute('data-theme', 'dark');
+        } else {
+          document.documentElement.setAttribute('data-theme', 'light');
+        }
+        var fs = localStorage.getItem('mw-font-size');
+        if (fs === '0' || fs === '1' || fs === '2') {
+          document.documentElement.classList.remove('vector-feature-custom-font-size-clientpref-1');
+          document.documentElement.classList.add('vector-feature-custom-font-size-clientpref-' + fs);
+        }
+        if (localStorage.getItem('mw-content-width') === '0') {
+          document.documentElement.classList.add('vector-feature-limited-width-clientpref-0');
+        }
+        var st = localStorage.getItem('mw-sticky-tables');
+        if (st === 'on' || st === 'off') document.documentElement.setAttribute('data-sticky-tables', st);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/fonts/source-sans-3/index.css" />
+  <link rel="stylesheet" href="/assets/fonts/plus-jakarta-sans/index.css" />
+  <link rel="stylesheet" href="/assets/fonts/newsreader/index.css" />
+  <link rel="stylesheet" href="/assets/fonts/ibm-plex-mono/400.css" />
+  <link rel="stylesheet" href="/assets/fonts/ibm-plex-mono/600.css" />
+  <link rel="stylesheet" href="/assets/shell/css/hybrid-shell.css" />
+  <link rel="stylesheet" href="/assets/shell/css/mediawiki-vector2022.css" />
+  <link rel="stylesheet" href="/assets/shell/css/sticky-tables.css" />
+  <script type="application/ld+json">${jsonLd}</script>
+  ${customStyles}
+  ${opts.extraHead || ""}
+</head>
+<body class="mw-hybrid-body" id="top">
+  <header class="hybrid-topbar" role="banner">
+    <div class="hybrid-topbar-inner">
+      <a class="hybrid-brand" href="/wiki/Main_Page">
+        <span class="hybrid-brand-mark" aria-hidden="true">W</span>
+        <span>${escapeHtml(opts.siteName)}</span>
+        <span class="hybrid-brand-sub">Hybrid Antora 3</span>
+      </a>
+      <nav class="hybrid-switcher" aria-label="Surface switcher">
+        <a class="hybrid-switcher-link" href="${escapeHtml(opts.docsBaseUrl)}" target="_blank" rel="noopener">Docs</a>
+        <a class="hybrid-switcher-link is-active" href="/wiki/Main_Page" aria-current="page">Wiki</a>
+      </nav>
+      <div class="hybrid-search-wrap">
+        <form class="hybrid-search-form" action="/wiki/Special:Search" method="get" role="search" toolname="search_hybrid_wiki_form" tooldescription="Search wiki articles and ingested Antora 3 docs">
+          <svg class="hybrid-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="hybrid-search-input" class="hybrid-search-input" type="search" name="q" placeholder="Search Wiki &amp; Antora Docs…" autocomplete="off" aria-label="Search Wiki and Antora Docs" />
+          <kbd class="hybrid-kbd" aria-hidden="true">Ctrl K</kbd>
+        </form>
+        <div id="hybrid-search-dropdown" class="hybrid-search-dropdown" hidden></div>
+      </div>
+      <div class="hybrid-actions">
+        <a class="hybrid-btn hybrid-btn-primary" href="/wiki/Special:NewPage">+ New</a>
+        <button id="hybrid-theme-toggle" class="hybrid-icon-btn" type="button" title="Toggle light/dark theme" aria-label="Toggle light/dark theme" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+        <a class="hybrid-icon-btn" href="/wiki/Special:Settings" title="Settings &amp; Backups" aria-label="Settings and Backups">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </a>
+        ${authControl}
+      </div>
+    </div>
+  </header>
+
+  <div class="hybrid-container">
+    <div class="hybrid-container-card">
+      <div class="mw-page-container">
+        <div class="mw-page-container-inner">
+          <aside class="vector-column-start" aria-label="Contents and navigation">
+            <div class="vector-sidebar-tabs" role="tablist">
+              <button type="button" class="vector-sidebar-tab is-active" data-sidebar-tab="toc" role="tab">Contents</button>
+              <button type="button" class="vector-sidebar-tab" data-sidebar-tab="tree" role="tab">Explore</button>
+            </div>
+            <div data-sidebar-panel="toc">
+              ${tocHtml}
+            </div>
+            <div data-sidebar-panel="tree" hidden>
+              ${opts.treePages ? renderPageTree(opts.treePages, opts.currentSlug) : ""}
+              <div class="mw-tree-ns">
+                <div class="mw-tree-ns-title">Special</div>
+                <ul class="mw-tree-list">
+                  <li><a href="/wiki/Special:RecentChanges">Recent changes</a></li>
+                  <li><a href="/wiki/Special:AllPages">All pages</a></li>
+                  <li><a href="/wiki/Special:Categories">Categories</a></li>
+                  <li><a href="/wiki/Special:AntoraBridge">Antora Bridge</a></li>
+                  <li><a href="/wiki/Special:WantedPages">Wanted pages</a></li>
+                  <li><a href="/wiki/Special:ApiSandbox">API Sandbox</a></li>
+                  <li><a href="/wiki/Special:Settings">Settings &amp; Backup</a></li>
+                </ul>
+              </div>
+            </div>
+          </aside>
+
+          <main class="mw-content-container" id="content">
+            ${opts.bodyHtml}
+          </main>
+
+          <aside class="vector-column-end" aria-label="Appearance and tools">
+            <section class="vector-rail-section">
+              <h2 class="vector-rail-heading">Appearance</h2>
+              <div class="vector-appearance-group">
+                <span class="vector-appearance-label">Text</span>
+                <div class="vector-appearance-options">
+                  <label><input type="radio" name="mw-font-size" value="0" /> Small</label>
+                  <label><input type="radio" name="mw-font-size" value="1" checked /> Standard</label>
+                  <label><input type="radio" name="mw-font-size" value="2" /> Large</label>
+                </div>
+              </div>
+              <div class="vector-appearance-group">
+                <span class="vector-appearance-label">Width</span>
+                <div class="vector-appearance-options">
+                  <label><input type="radio" name="mw-content-width" value="1" checked /> Standard</label>
+                  <label><input type="radio" name="mw-content-width" value="0" /> Wide</label>
+                </div>
+              </div>
+              <div class="vector-appearance-group">
+                <span class="vector-appearance-label">Color</span>
+                <div class="vector-appearance-options">
+                  <label><input type="radio" name="mw-theme" value="system" checked /> Automatic</label>
+                  <label><input type="radio" name="mw-theme" value="light" /> Light</label>
+                  <label><input type="radio" name="mw-theme" value="dark" /> Dark</label>
+                </div>
+              </div>
+              <div class="vector-appearance-group">
+                <label style="display:inline-flex;align-items:center;gap:0.4rem;font-size:0.8rem;cursor:pointer;">
+                  <input type="checkbox" id="mw-sticky-tables-toggle" checked /> Sticky table headers
+                </label>
+              </div>
+            </section>
+            <section class="vector-rail-section">
+              <h2 class="vector-rail-heading">Tools</h2>
+              <ul class="vector-tools-list">
+                <li><a href="/wiki/Special:RecentChanges">Recent changes</a></li>
+                <li><a href="/wiki/Special:AllPages">All pages</a></li>
+                <li><a href="/wiki/Special:Categories">Categories</a></li>
+                <li><a href="/wiki/Special:Random">Random page</a></li>
+                <li><a href="/wiki/Special:AntoraBridge">Antora bridge</a></li>
+                <li><a href="/wiki/Special:Files">Uploaded files</a></li>
+                <li><a href="/wiki/Special:Export">Export / Import</a></li>
+                <li><a href="/wiki/Special:Statistics">Statistics</a></li>
+                <li><a href="/wiki/Special:ApiSandbox">API sandbox</a></li>
+                <li><a href="/wiki/Special:Settings">Settings &amp; backup</a></li>
+              </ul>
+            </section>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="hybrid-footer" role="contentinfo">
+    <div>
+      <div><strong>${escapeHtml(opts.siteName)}</strong> &middot; Vector 2022–inspired hybrid wiki backed by SQLite/D1 + scheduled Git backups.</div>
+      <div style="margin-top:0.25rem;">
+        <a href="/wiki/Special:Version">Version</a> &middot;
+        <a href="/wiki/Special:Settings">Backup settings</a> &middot;
+        <a href="/api/v1/openapi.json">OpenAPI</a> &middot;
+        <a href="/w/api.php?action=query&amp;meta=siteinfo&amp;format=json">Action API</a> &middot;
+        <a href="/sitemap.xml">Sitemap</a>
+      </div>
+    </div>
+    <div>
+      <p class="hybrid-footer-related-label">Related organizations</p>
+      <div class="hybrid-footer-links">
+        <a href="https://devcentr.org" rel="noopener">DevCentr</a>
+        <a href="https://freecli.org" rel="noopener">FreeCLI</a>
+        <a href="https://github.com/dlang-supplemental" rel="noopener">dlang-supplemental</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/shell/js/sticky-tables.js"></script>
+  <script src="/assets/shell/js/hybrid-shell.js"></script>
+  ${opts.extraScripts || ""}
+</body>
+</html>`;
+}

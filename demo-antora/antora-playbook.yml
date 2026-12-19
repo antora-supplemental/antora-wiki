@@ -1,0 +1,30 @@
+site:
+  title: Antora Wiki Demo Docs
+  url: https://docs.antora-supplemental.org
+  start_page: wiki-demo::index.adoc
+
+content:
+  sources:
+    - url: ..
+      branches: HEAD
+      start_path: demo-antora/docs
+      worktrees: true
+
+urls:
+  html_extension_style: indexify
+
+ui:
+  bundle:
+    url: https://github.com/antora-supplemental/valentus-theme/releases/download/v4/ui-bundle.zip
+    snapshot: true
+
+output:
+  dir: ./build/site
+
+antora:
+  extensions:
+    - require: '@antora-supplemental/wiki-bridge'
+      wikiUrl: https://wiki.antora-supplemental.org
+      missingTargetPolicy: loose
+      injectHybridShell: true
+      syncOnPublish: false

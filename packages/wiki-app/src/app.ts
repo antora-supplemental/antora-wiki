@@ -1,0 +1,899 @@
+import { Hono } from "hono";
+import {
+  computeDiff,
+  escapeHtml,
+  extractSection,
+  parseTitle,
+  renderDiffTable,
+  slugToHref,
+  type ContentModel,
+} from "@antora-supplemental/wikitext-engine";
+import {
+  buildSessionCookie,
+  canEdit,
+  clearSessionCookie,
+  consumePasswordResetToken,
+  createApiToken,
+  createPasswordResetToken,
+  createSession,
+  hashPassword,
+  isAdmin,
+  resolveAuth,
+  verifyPassword,
+} from "./auth/auth.js";
+import type { DbAdapter } from "./db/adapter.js";
+import { WikiRepository, type AntoraManifestInput } from "./db/repository.js";
+import { seedWikiDatabase } from "./db/seed.js";
+import type { WikiEnv } from "./env.js";
+import { buildBackupSnapshot, runGitHubBackup } from "./services/git-backup.js";
+import { loadMediaFile, storeMediaFile } from "./services/storage.js";
+import { renderArticleBody, renderMissingPage } from "./views/article.js";
+import { renderEditorBody } from "./views/editor.js";
+import { renderDiffBody, renderHistoryBody } from "./views/history.js";
+import { renderLayout } from "./views/layout.js";
+import {
+  renderAllPages,
+  renderAntoraBridge,
+  renderApiSandbox,
+  renderCategories,
+  renderLoginPage,
+  renderRecentChanges,
+  renderSettingsPage,
+  renderUnifiedSearch,
+} from "./views/special.js";
+
+export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter) {
+  const app = new Hono<{ Bindings: WikiEnv }>();
+
+  const getPublicUrl = (c: { req: { url: string }; env: WikiEnv }) => {
+    if (c.env.WIKI_PUBLIC_URL) return c.env.WIKI_PUBLIC_URL.replace(/\/$/, "");
+    const u = new URL(c.req.url);
+    return u.origin;
+  };
+
+  const isHttps = (c: { req: { url: string } }) => new URL(c.req.url).protocol === "https:";
+
+  const buildPageLayout = async (
+    c: any,
+    repo: WikiRepository,
+    opts: {
+      title: string;
+      bodyHtml: string;
+      canonicalPath: string;
+      toc?: any[];
+      currentSlug?: string;
+      pageStyles?: string[];
+      description?: string;
+      isContentPage?: boolean;
+      breadcrumbs?: Array<{ name: string; url: string }>;
+    }
+  ) => {
+    const [settings, treePages, auth] = await Promise.all([
+      repo.getSettings(),
+      repo.getAllPages({ limit: 200 }),
+      resolveAuth(c.req.raw, getDb(c.env), c.env),
+    ]);
+    return renderLayout({
+      title: opts.title,
+      siteName: c.env.WIKI_SITE_NAME || settings.site_name,
+      docsBaseUrl: c.env.HYBRID_DOCS_URL || settings.docs_base_url,
+      publicUrl: getPublicUrl(c),
+      canonicalPath: opts.canonicalPath,
+      stickyTablesDefault: settings.sticky_tables_default !== "off",
+      auth,
+      toc: opts.toc,
+      treePages,
+      currentSlug: opts.currentSlug,
+      pageStyles: opts.pageStyles,
+      description: opts.description,
+      isContentPage: opts.isContentPage,
+      breadcrumbs: opts.breadcrumbs,
+      bodyHtml: opts.bodyHtml,
+    });
+  };
+
+  // Health check
+  app.get("/healthz", async (c) => {
+    try {
+      const db = getDb(c.env);
+      const repo = new WikiRepository(db);
+      const stats = await repo.getStats();
+      return c.json({ ok: true, db: "ok", stats });
+    } catch (err) {
+      return c.json({ ok: false, error: err instanceof Error ? err.message : String(err) }, 500);
+    }
+  });
+
+  // Robots & Sitemap (web-crawlability)
+  app.get("/robots.txt", (c) => {
+    const pub = getPublicUrl(c);
+    return c.text(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /special/\nSitemap: ${pub}/sitemap.xml\n`);
+  });
+
+  app.get("/sitemap.xml", async (c) => {
+    const repo = new WikiRepository(getDb(c.env));
+    const pub = getPublicUrl(c);
+    const pages = await repo.getAllPages({ limit: 1000 });
+    const urls = pages
+      .filter((p) => !p.is_redirect && p.namespace !== 10)
+      .map(
+        (p) =>
+          `  <url><loc>${escapeHtml(pub + slugToHref(p.slug))}</loc><lastmod>${escapeHtml(p.updated_at.slice(0, 10))}</lastmod></url>`
+      )
+      .join("\n");
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>`;
+    return c.body(xml, 200, { "Content-Type": "application/xml; charset=utf-8" });
+  });
+
+  // Stable redirect route for Antora 3 static builds (/w/redirect?slug=...)
+  app.get("/w/redirect", async (c) => {
+    const rawSlug = c.req.query("slug") || "Main_Page";
+    const repo = new WikiRepository(getDb(c.env));
+    const parsed = parseTitle(rawSlug);
+    const found = await repo.getPageByTitle(parsed.fullTitle);
+    if (found?.page.is_redirect && found.page.redirect_target) {
+      return c.redirect(slugToHref(found.page.redirect_target), 302);
+    }
+    return c.redirect(slugToHref(parsed.slug), 302);
+  });
+
+  // Root redirects to /wiki/Main_Page
+  app.get("/", (c) => c.redirect("/wiki/Main_Page", 302));
+
+  // Media file serving
+  app.get("/files/:filename", async (c) => {
+    const db = getDb(c.env);
+    const fname = decodeURIComponent(c.req.param("filename"));
+    const media = await loadMediaFile(db, fname);
+    if (!media) return c.text("File not found", 404);
+    return new Response(media.bytes as BodyInit, {
+      status: 200,
+      headers: {
+        "Content-Type": media.mimeType,
+        "Cache-Control": "public, max-age=86400",
+      },
+    });
+  });
+
+  // --- AUTH FORM HANDLERS ---
+  app.post("/special/signup", async (c) => {
+    const db = getDb(c.env);
+    const existingCount = await db.first<{ c: number }>("SELECT COUNT(*) AS c FROM users");
+    if (Number(existingCount?.c ?? 0) > 0) {
+      return c.redirect("/wiki/Special:Login?error=" + encodeURIComponent("Admin account already exists. Please log in."), 302);
+    }
+    const fd = await c.req.parseBody();
+    const username = String(fd.username || "").trim();
+    const email = String(fd.email || "").trim();
+    const password = String(fd.password || "");
+    if (!username || !email || password.length < 8) {
+      return c.redirect("/wiki/Special:Login?error=" + encodeURIComponent("Username, email, and 8+ char password required."), 302);
+    }
+    const pwHash = await hashPassword(password);
+    const ins = await db.execute(
+      "INSERT INTO users (username, email, password_hash, role, auth_provider) VALUES (?, ?, ?, 'admin', 'local')",
+      [username, email, pwHash]
+    );
+    const sess = await createSession(db, ins.lastInsertRowid);
+    c.header("Set-Cookie", buildSessionCookie(sess, isHttps(c)));
+    return c.redirect("/wiki/Special:Settings?flash=" + encodeURIComponent("Admin account created."), 302);
+  });
+
+  app.post("/special/login", async (c) => {
+    const db = getDb(c.env);
+    const fd = await c.req.parseBody();
+    const username = String(fd.username || "").trim();
+    const password = String(fd.password || "");
+    const user = await db.first<{ id: number; password_hash: string }>(
+      "SELECT id, password_hash FROM users WHERE lower(username) = lower(?) OR lower(email) = lower(?)",
+      [username, username]
+    );
+    if (!user || !(await verifyPassword(password, user.password_hash))) {
+      return c.redirect("/wiki/Special:Login?error=" + encodeURIComponent("Invalid username or password."), 302);
+    }
+    const sess = await createSession(db, user.id);
+    c.header("Set-Cookie", buildSessionCookie(sess, isHttps(c)));
+    return c.redirect("/wiki/Main_Page", 302);
+  });
+
+  app.post("/special/logout", async (c) => {
+    c.header("Set-Cookie", clearSessionCookie(isHttps(c)));
+    return c.redirect("/wiki/Main_Page", 302);
+  });
+
+  app.post("/special/login/reset-request", async (c) => {
+    const db = getDb(c.env);
+    const fd = await c.req.parseBody();
+    const identifier = String(fd.identifier || "").trim();
+    await createPasswordResetToken(db, identifier);
+    // Uniform response (per general/login-reset.md) + honest outbound email notice
+    const mailNote = c.env.MAIL_API_KEY
+      ? "If that account exists, a password reset link has been sent."
+      : "If that account exists, a reset token was generated. Note: outbound email is not yet configured on this instance (set MAIL_API_KEY + MAIL_FROM).";
+    return c.redirect("/wiki/Special:Login?notice=" + encodeURIComponent(mailNote), 302);
+  });
+
+  app.post("/special/login/reset-confirm", async (c) => {
+    const db = getDb(c.env);
+    const fd = await c.req.parseBody();
+    const ok = await consumePasswordResetToken(db, String(fd.token || ""), String(fd.password || ""));
+    if (!ok) {
+      return c.redirect("/wiki/Special:Login?error=" + encodeURIComponent("Invalid or expired reset token (password must be 8+ characters)."), 302);
+    }
+    return c.redirect("/wiki/Special:Login?notice=" + encodeURIComponent("Password updated and all previous sessions revoked. Please sign in."), 302);
+  });
+
+  // --- SETTINGS / BACKUP / TOKEN FORMS ---
+  app.post("/special/settings", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth)) return c.text("Admin required", 403);
+    const fd = await c.req.parseBody();
+    const repo = new WikiRepository(db);
+    await repo.updateSettings(
+      {
+        site_name: String(fd.site_name || "Antora Supplemental Wiki"),
+        docs_base_url: String(fd.docs_base_url || "https://docs.antora-supplemental.org"),
+        sticky_tables_default: String(fd.sticky_tables_default || "on"),
+        edit_policy: String(fd.edit_policy || "auth-required"),
+        backup_schedule: String(fd.backup_schedule || "daily"),
+        backup_repo: String(fd.backup_repo || ""),
+        backup_branch: String(fd.backup_branch || "main"),
+        backup_path_prefix: String(fd.backup_path_prefix || "wiki-backup"),
+      },
+      auth.username
+    );
+    return c.redirect("/wiki/Special:Settings?flash=" + encodeURIComponent("Settings saved."), 302);
+  });
+
+  app.post("/special/backup/run", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth)) return c.text("Admin required", 403);
+    const repo = new WikiRepository(db);
+    const res = await runGitHubBackup(repo, c.env, "manual");
+    return c.redirect("/wiki/Special:Settings?flash=" + encodeURIComponent(res.message), 302);
+  });
+
+  app.post("/special/tokens", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth)) return c.text("Admin required", 403);
+    const fd = await c.req.parseBody();
+    const label = String(fd.label || "agent-token").trim();
+    const role = fd.role === "admin" ? "admin" : "agent";
+    const tok = await createApiToken(db, label, auth.username, role);
+    return c.redirect("/wiki/Special:Settings?newToken=" + encodeURIComponent(tok.rawToken), 302);
+  });
+
+  app.post("/special/tokens/:id/revoke", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth)) return c.text("Admin required", 403);
+    await db.execute("UPDATE api_tokens SET revoked_at = ? WHERE id = ?", [new Date().toISOString(), Number(c.req.param("id"))]);
+    return c.redirect("/wiki/Special:Settings?flash=" + encodeURIComponent("Token revoked."), 302);
+  });
+
+  // --- REST API /api/v1/* ---
+  app.get("/api/v1/openapi.json", (c) =>
+    c.json({
+      openapi: "3.1.0",
+      info: { title: "Antora Supplemental Hybrid Wiki API", version: "0.1.0" },
+      servers: [{ url: getPublicUrl(c) }],
+      paths: {
+        "/api/v1/pages": { get: { summary: "List wiki pages" } },
+        "/api/v1/pages/{title}": { get: { summary: "Get page" }, put: { summary: "Create or update page" }, delete: { summary: "Soft delete page" } },
+        "/api/v1/pages/{title}/move": { post: { summary: "Move page with optional redirect" } },
+        "/api/v1/pages/{title}/revisions": { get: { summary: "Revision history" } },
+        "/api/v1/search": { get: { summary: "Unified FTS5 search across Wiki and Antora 3 Docs" } },
+        "/api/v1/slugs": { get: { summary: "Live slug/redirect registry for Antora 3 wiki-bridge" } },
+        "/api/v1/antora/ingest": { post: { summary: "Ingest Antora 3 manifest and HTML fragments" } },
+        "/api/v1/backup/run": { post: { summary: "Trigger manual GitHub backup commit" } },
+        "/api/v1/backup/download": { get: { summary: "Download full wiki backup JSON archive" } },
+        "/w/api.php": { get: { summary: "MediaWiki Action API compatible endpoint" }, post: { summary: "MediaWiki Action API edit endpoint" } },
+      },
+    })
+  );
+
+  app.get("/api/v1/pages", async (c) => {
+    const repo = new WikiRepository(getDb(c.env));
+    const nsRaw = c.req.query("namespace");
+    const pages = await repo.getAllPages({
+      namespace: nsRaw !== undefined && nsRaw !== "" ? Number(nsRaw) : undefined,
+      prefix: c.req.query("prefix") || undefined,
+      limit: Math.min(500, Number(c.req.query("limit") || 200)),
+    });
+    return c.json({ pages });
+  });
+
+  app.get("/api/v1/pages/:title", async (c) => {
+    const repo = new WikiRepository(getDb(c.env));
+    const found = await repo.getPageByTitle(decodeURIComponent(c.req.param("title")));
+    if (!found) return c.json({ error: "Not found" }, 404);
+    return c.json({
+      title: found.page.full_title,
+      slug: found.page.slug,
+      namespace: found.page.namespace,
+      contentModel: found.page.content_model,
+      isRedirect: Boolean(found.page.is_redirect),
+      redirectTarget: found.page.redirect_target,
+      latestRevId: found.page.latest_rev_id,
+      raw: found.latestRevision?.raw_content || "",
+      html: found.page.rendered_html,
+      categories: JSON.parse(found.page.categories_json || "[]"),
+      toc: JSON.parse(found.page.rendered_toc_json || "[]"),
+      updatedAt: found.page.updated_at,
+    });
+  });
+
+  app.put("/api/v1/pages/:title", async (c) => {
+    const db = getDb(c.env);
+    const repo = new WikiRepository(db);
+    const [auth, settings] = await Promise.all([resolveAuth(c.req.raw, db, c.env), repo.getSettings()]);
+    if (!canEdit(auth, settings.edit_policy)) return c.json({ error: "Authentication required" }, 401);
+    const body = (await c.req.json()) as {
+      title?: string;
+      content: string;
+      contentModel?: ContentModel;
+      summary?: string;
+      isMinor?: boolean;
+      baseRevId?: number | null;
+      section?: number;
+    };
+    const rawTitle = body.title || decodeURIComponent(c.req.param("title"));
+    const saved = await repo.savePage({
+      title: rawTitle,
+      content: body.content ?? "",
+      contentModel: body.contentModel,
+      summary: body.summary || "",
+      authorName: auth.username,
+      authorId: auth.id,
+      sourceKind: auth.via === "bearer" || auth.via === "bootstrap" ? "agent" : "human",
+      isMinor: Boolean(body.isMinor),
+      baseRevId: body.baseRevId,
+      section: body.section,
+    });
+    if (saved.conflict) {
+      return c.json({ error: "Edit conflict: page was modified since baseRevId", latestRevId: saved.page.latest_rev_id }, 409);
+    }
+    return c.json({
+      title: saved.page.full_title,
+      slug: saved.page.slug,
+      revId: saved.revision.id,
+      sizeBytes: saved.revision.size_bytes,
+      sizeDelta: saved.revision.size_delta,
+      updatedAt: saved.page.updated_at,
+    });
+  });
+
+  app.post("/api/v1/pages/:title/talk-reply", async (c) => {
+    const db = getDb(c.env);
+    const repo = new WikiRepository(db);
+    const [auth, settings] = await Promise.all([resolveAuth(c.req.raw, db, c.env), repo.getSettings()]);
+    if (!canEdit(auth, settings.edit_policy)) return c.redirect("/wiki/Special:Login", 302);
+    const fd = await c.req.parseBody();
+    const message = String(fd.message || "").trim();
+    const slug = decodeURIComponent(c.req.param("title"));
+    if (message) {
+      const existing = await repo.getPageByTitle(slug);
+      const prev = existing?.latestRevision?.raw_content || "";
+      const next = `${prev}\n\n:${message} ~~~~`.trim();
+      await repo.savePage({
+        title: slug,
+        content: next,
+        summary: "Talk page reply",
+        authorName: auth.username,
+        authorId: auth.id,
+        sourceKind: "human",
+      });
+    }
+    return c.redirect(slugToHref(slug), 302);
+  });
+
+  app.post("/api/v1/pages/:title/restore/:revId", async (c) => {
+    const db = getDb(c.env);
+    const repo = new WikiRepository(db);
+    const [auth, settings] = await Promise.all([resolveAuth(c.req.raw, db, c.env), repo.getSettings()]);
+    if (!canEdit(auth, settings.edit_policy)) return c.redirect("/wiki/Special:Login", 302);
+    const slug = decodeURIComponent(c.req.param("title"));
+    const rev = await repo.getRevision(Number(c.req.param("revId")));
+    if (!rev) return c.text("Revision not found", 404);
+    await repo.savePage({
+      title: slug,
+      content: rev.raw_content,
+      contentModel: rev.content_model,
+      summary: `Restored revision #${rev.id}`,
+      authorName: auth.username,
+      authorId: auth.id,
+      sourceKind: "human",
+    });
+    return c.redirect(slugToHref(slug), 302);
+  });
+
+  app.post("/api/v1/pages/:title/move", async (c) => {
+    const db = getDb(c.env);
+    const repo = new WikiRepository(db);
+    const [auth, settings] = await Promise.all([resolveAuth(c.req.raw, db, c.env), repo.getSettings()]);
+    if (!canEdit(auth, settings.edit_policy)) return c.json({ error: "Authentication required" }, 401);
+    const body = (await c.req.json()) as { to: string; leaveRedirect?: boolean; summary?: string };
+    try {
+      const res = await repo.movePage(decodeURIComponent(c.req.param("title")), body.to, body.leaveRedirect !== false, auth.username, body.summary || "");
+      return c.json(res);
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 409);
+    }
+  });
+
+  app.delete("/api/v1/pages/:title", async (c) => {
+    const db = getDb(c.env);
+    const repo = new WikiRepository(db);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth)) return c.json({ error: "Admin required" }, 403);
+    const ok = await repo.deletePage(decodeURIComponent(c.req.param("title")), auth.username, c.req.query("summary") || "");
+    return ok ? c.json({ deleted: true }) : c.json({ error: "Not found" }, 404);
+  });
+
+  app.get("/api/v1/pages/:title/revisions", async (c) => {
+    const repo = new WikiRepository(getDb(c.env));
+    const found = await repo.getPageByTitle(decodeURIComponent(c.req.param("title")));
+    if (!found) return c.json({ error: "Not found" }, 404);
+    const revisions = await repo.getRevisions(found.page.id, Math.min(100, Number(c.req.query("limit") || 50)));
+    return c.json({ title: found.page.full_title, revisions });
+  });
+
+  app.post("/api/v1/preview", async (c) => {
+    const repo = new WikiRepository(getDb(c.env));
+    const body = (await c.req.json()) as { title?: string; content: string; contentModel?: ContentModel };
+    const { result } = await repo.renderPreview({
+      title: body.title || "Preview",
+      rawContent: body.content || "",
+      contentModel: body.contentModel || "wikitext",
+    });
+    return c.json({ html: result.html, toc: result.toc, categories: result.categories, links: result.links });
+  });
+
+  app.post("/api/v1/diff/preview", async (c) => {
+    const repo = new WikiRepository(getDb(c.env));
+    const body = (await c.req.json()) as { slug: string; content: string; section?: number };
+    const found = await repo.getPageByTitle(body.slug);
+    const oldText = found?.latestRevision
+      ? body.section && body.section > 0
+        ? extractSection(found.latestRevision.raw_content, body.section)
+        : found.latestRevision.raw_content
+      : "";
+    const rows = computeDiff(oldText, body.content || "");
+    return c.json({ html: renderDiffTable(rows), rows });
+  });
+
+  app.get("/api/v1/search", async (c) => {
+    const repo = new WikiRepository(getDb(c.env));
+    const q = c.req.query("q") || "";
+    const scope = (c.req.query("scope") as "all" | "wiki" | "docs") || "all";
+    const limit = Number(c.req.query("limit") || 15);
+    return c.json(await repo.unifiedSearch(q, { scope, limit }));
+  });
+
+  app.get("/api/v1/slugs", async (c) => {
+    const repo = new WikiRepository(getDb(c.env));
+    return c.json(await repo.getSlugRegistry());
+  });
+
+  app.get("/api/v1/templates", async (c) => {
+    const repo = new WikiRepository(getDb(c.env));
+    return c.json({ templates: await repo.getAllPages({ namespace: 10, limit: 200 }) });
+  });
+
+  app.get("/api/v1/categories", async (c) => {
+    const repo = new WikiRepository(getDb(c.env));
+    return c.json({ categories: await repo.listCategories() });
+  });
+
+  app.get("/api/v1/recent-changes", async (c) => {
+    const repo = new WikiRepository(getDb(c.env));
+    return c.json({ changes: await repo.getRecentChanges(Number(c.req.query("limit") || 50)) });
+  });
+
+  app.get("/api/v1/antora/manifests", async (c) => {
+    const repo = new WikiRepository(getDb(c.env));
+    return c.json({ manifests: await repo.getAntoraManifests() });
+  });
+
+  app.get("/api/v1/antora/pages", async (c) => {
+    const repo = new WikiRepository(getDb(c.env));
+    return c.json({ pages: await repo.getAntoraPages(Number(c.req.query("limit") || 200)) });
+  });
+
+  app.get("/api/v1/antora/drift", async (c) => {
+    const repo = new WikiRepository(getDb(c.env));
+    return c.json({ drifted: await repo.getDriftedRefs() });
+  });
+
+  app.post("/api/v1/antora/ingest", async (c) => {
+    const db = getDb(c.env);
+    const repo = new WikiRepository(db);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth) && auth.role !== "agent") return c.json({ error: "API token or admin required" }, 401);
+    const manifest = (await c.req.json()) as AntoraManifestInput;
+    if (!manifest.manifestVersion || !Array.isArray(manifest.pages)) {
+      return c.json({ error: "manifestVersion and pages[] are required" }, 400);
+    }
+    const res = await repo.ingestAntoraManifest(manifest, auth.username);
+    return c.json(res);
+  });
+
+  app.get("/api/v1/settings", async (c) => {
+    const repo = new WikiRepository(getDb(c.env));
+    return c.json({ settings: await repo.getSettings() });
+  });
+
+  app.put("/api/v1/settings", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth)) return c.json({ error: "Admin required" }, 403);
+    const repo = new WikiRepository(db);
+    const body = (await c.req.json()) as Record<string, string>;
+    return c.json({ settings: await repo.updateSettings(body, auth.username) });
+  });
+
+  app.get("/api/v1/backup/history", async (c) => {
+    const repo = new WikiRepository(getDb(c.env));
+    return c.json({ runs: await repo.getBackupHistory(30) });
+  });
+
+  app.post("/api/v1/backup/run", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth)) return c.json({ error: "Admin required" }, 403);
+    const repo = new WikiRepository(db);
+    return c.json(await runGitHubBackup(repo, c.env, "manual"));
+  });
+
+  app.get("/api/v1/backup/download", async (c) => {
+    const repo = new WikiRepository(getDb(c.env));
+    const snapshot = await buildBackupSnapshot(repo);
+    return c.body(JSON.stringify(snapshot, null, 2), 200, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Content-Disposition": `attachment; filename="antora-wiki-backup-${new Date().toISOString().slice(0, 10)}.json"`,
+    });
+  });
+
+  app.post("/api/v1/admin/seed", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth)) return c.json({ error: "Admin required" }, 403);
+    const repo = new WikiRepository(db);
+    return c.json(await seedWikiDatabase(repo));
+  });
+
+  app.post("/api/v1/files", async (c) => {
+    const db = getDb(c.env);
+    const repo = new WikiRepository(db);
+    const [auth, settings] = await Promise.all([resolveAuth(c.req.raw, db, c.env), repo.getSettings()]);
+    if (!canEdit(auth, settings.edit_policy)) return c.json({ error: "Authentication required" }, 401);
+    const fd = await c.req.formData();
+    const file = fd.get("file");
+    if (!(file instanceof File)) return c.json({ error: "Missing file field" }, 400);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    try {
+      const saved = await storeMediaFile(db, c.env, {
+        filename: String(fd.get("filename") || file.name),
+        mimeType: file.type,
+        bytes,
+        description: String(fd.get("description") || ""),
+        uploadedBy: auth.username,
+      });
+      return c.json(saved);
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
+  });
+
+  // --- MediaWiki Action API (/w/api.php) ---
+  app.all("/w/api.php", async (c) => {
+    const db = getDb(c.env);
+    const repo = new WikiRepository(db);
+    const url = new URL(c.req.url);
+    const action = url.searchParams.get("action") || "query";
+
+    if (action === "query") {
+      const meta = url.searchParams.get("meta");
+      const list = url.searchParams.get("list");
+      const query: Record<string, unknown> = {};
+      if (meta === "siteinfo") {
+        const settings = await repo.getSettings();
+        const stats = await repo.getStats();
+        query.general = { sitename: c.env.WIKI_SITE_NAME || settings.site_name, generator: "AntoraWiki 0.1.0 (MediaWiki-compatible)", base: getPublicUrl(c) };
+        query.statistics = stats;
+      }
+      if (list === "allpages") {
+        const pages = await repo.getAllPages({ prefix: url.searchParams.get("apprefix") || undefined, limit: 200 });
+        query.allpages = pages.map((p) => ({ pageid: p.id, ns: p.namespace, title: p.full_title }));
+      }
+      if (list === "recentchanges") {
+        const rc = await repo.getRecentChanges(50);
+        query.recentchanges = rc.map((r) => ({ rcid: r.rev_id, title: r.full_title, user: r.author_name, comment: r.summary, timestamp: r.created_at }));
+      }
+      if (list === "search") {
+        const s = await repo.unifiedSearch(url.searchParams.get("srsearch") || "", { scope: "wiki" });
+        query.search = s.wiki.map((h) => ({ title: h.title, snippet: h.snippet }));
+      }
+      return c.json({ batchcomplete: "", query });
+    }
+
+    if (action === "parse") {
+      const pageTitle = url.searchParams.get("page") || "Main_Page";
+      const found = await repo.getPageByTitle(pageTitle);
+      if (!found) return c.json({ error: { code: "missingtitle", info: `Page ${pageTitle} does not exist` } });
+      return c.json({
+        parse: {
+          title: found.page.full_title,
+          pageid: found.page.id,
+          revid: found.page.latest_rev_id,
+          text: { "*": found.page.rendered_html },
+          categories: JSON.parse(found.page.categories_json || "[]"),
+        },
+      });
+    }
+
+    if (action === "edit" && c.req.method === "POST") {
+      const [auth, settings] = await Promise.all([resolveAuth(c.req.raw, db, c.env), repo.getSettings()]);
+      if (!canEdit(auth, settings.edit_policy)) return c.json({ error: { code: "permissiondenied", info: "Auth required" } }, 401);
+      const body = c.req.header("content-type")?.includes("json")
+        ? ((await c.req.json()) as Record<string, string>)
+        : ((await c.req.parseBody()) as Record<string, string>);
+      const title = String(body.title || "");
+      const text = String(body.text || "");
+      const summary = String(body.summary || "");
+      const saved = await repo.savePage({
+        title,
+        content: text,
+        summary,
+        authorName: auth.username,
+        authorId: auth.id,
+        sourceKind: auth.via === "bearer" || auth.via === "bootstrap" ? "agent" : "api",
+      });
+      return c.json({ edit: { result: "Success", pageid: saved.page.id, title: saved.page.full_title, newrevid: saved.revision.id } });
+    }
+
+    return c.json({ error: { code: "unknownaction", info: `Unsupported action: ${action}` } }, 400);
+  });
+
+  // --- /wiki/* HTML ROUTES ---
+  app.get("/wiki/*", async (c) => {
+    const db = getDb(c.env);
+    const repo = new WikiRepository(db);
+    const rawPath = c.req.path.replace(/^\/wiki\//, "");
+    const decoded = decodeURIComponent(rawPath || "Main_Page");
+    const parsed = parseTitle(decoded);
+
+    // Special pages
+    if (parsed.namespace === -1) {
+      const specialName = parsed.title.toLowerCase();
+      if (specialName === "recentchanges") {
+        const rows = await repo.getRecentChanges(80);
+        return c.html(await buildPageLayout(c, repo, { title: "Special:RecentChanges", canonicalPath: "/wiki/Special:RecentChanges", bodyHtml: renderRecentChanges(rows) }));
+      }
+      if (specialName === "allpages") {
+        const ns = c.req.query("ns");
+        const nsNum = ns !== undefined && ns !== "" ? Number(ns) : undefined;
+        const pages = await repo.getAllPages({ namespace: nsNum, limit: 500 });
+        return c.html(await buildPageLayout(c, repo, { title: "Special:AllPages", canonicalPath: "/wiki/Special:AllPages", bodyHtml: renderAllPages(pages, nsNum) }));
+      }
+      if (specialName === "categories") {
+        const cats = await repo.listCategories();
+        return c.html(await buildPageLayout(c, repo, { title: "Special:Categories", canonicalPath: "/wiki/Special:Categories", bodyHtml: renderCategories(cats) }));
+      }
+      if (specialName === "search") {
+        const q = c.req.query("q") || "";
+        const scope = (c.req.query("scope") as "all" | "wiki" | "docs") || "all";
+        const res = await repo.unifiedSearch(q, { scope, limit: 30 });
+        return c.html(await buildPageLayout(c, repo, { title: q ? `Search: ${q}` : "Special:Search", canonicalPath: "/wiki/Special:Search", bodyHtml: renderUnifiedSearch({ ...res, scope }) }));
+      }
+      if (specialName === "antorabridge") {
+        const [manifests, pages, drifted] = await Promise.all([repo.getAntoraManifests(), repo.getAntoraPages(200), repo.getDriftedRefs()]);
+        return c.html(await buildPageLayout(c, repo, { title: "Special:AntoraBridge", canonicalPath: "/wiki/Special:AntoraBridge", bodyHtml: renderAntoraBridge({ manifests, pages, drifted }) }));
+      }
+      if (specialName === "settings" || specialName === "backup") {
+        const [settings, backups, tokens, auth] = await Promise.all([
+          repo.getSettings(),
+          repo.getBackupHistory(25),
+          db.query<{ id: number; label: string; token_prefix: string; role: string; last_used_at: string | null; revoked_at: string | null }>("SELECT id, label, token_prefix, role, last_used_at, revoked_at FROM api_tokens ORDER BY id DESC"),
+          resolveAuth(c.req.raw, db, c.env),
+        ]);
+        return c.html(
+          await buildPageLayout(c, repo, {
+            title: "Special:Settings",
+            canonicalPath: "/wiki/Special:Settings",
+            bodyHtml: renderSettingsPage({
+              settings,
+              backups,
+              tokens,
+              auth,
+              hasGitHubToken: Boolean(c.env.GITHUB_BACKUP_TOKEN),
+              hasS3Creds: Boolean(c.env.S3_ACCESS_KEY_ID && c.env.S3_SECRET_ACCESS_KEY),
+              flash: c.req.query("flash"),
+              newToken: c.req.query("newToken"),
+            }),
+          })
+        );
+      }
+      if (specialName === "login") {
+        const cnt = await db.first<{ c: number }>("SELECT COUNT(*) AS c FROM users");
+        return c.html(
+          await buildPageLayout(c, repo, {
+            title: "Special:Login",
+            canonicalPath: "/wiki/Special:Login",
+            bodyHtml: renderLoginPage({
+              hasUsers: Number(cnt?.c ?? 0) > 0,
+              oidcEnabled: Boolean(c.env.OIDC_ISSUER && c.env.OIDC_CLIENT_ID),
+              error: c.req.query("error"),
+              notice: c.req.query("notice"),
+              resetToken: c.req.query("token"),
+            }),
+          })
+        );
+      }
+      if (specialName === "apisandbox") {
+        return c.html(await buildPageLayout(c, repo, { title: "Special:ApiSandbox", canonicalPath: "/wiki/Special:ApiSandbox", bodyHtml: renderApiSandbox(getPublicUrl(c)) }));
+      }
+      if (specialName === "newpage") {
+        return c.html(
+          await buildPageLayout(c, repo, {
+            title: "Special:NewPage",
+            canonicalPath: "/wiki/Special:NewPage",
+            bodyHtml: `<article class="mw-body"><div class="vector-page-titlebar"><h1 class="firstHeading">Create a new page</h1></div><form method="get" action="/wiki/Special:GoEdit" style="margin-top:1rem;display:flex;gap:0.5rem;flex-wrap:wrap;"><input class="mw-input" name="title" placeholder="e.g., Reference:My_New_Page" required style="flex:1;min-width:16rem;" /><button class="hybrid-btn hybrid-btn-primary" type="submit">Start editing</button></form></article>`,
+          })
+        );
+      }
+      if (specialName === "goedit") {
+        const t = c.req.query("title") || "Sandbox";
+        return c.redirect(`${slugToHref(t)}?action=edit`, 302);
+      }
+      if (specialName === "whatlinkshere") {
+        const target = c.req.query("target") || "Main_Page";
+        const links = await repo.getBacklinks(parseTitle(target).slug);
+        const list = links.map((l) => `<li><a href="${slugToHref(l.slug)}">${escapeHtml(l.full_title)}</a></li>`).join("");
+        return c.html(await buildPageLayout(c, repo, { title: `What links here: ${target}`, canonicalPath: "/wiki/Special:WhatLinksHere", bodyHtml: `<article class="mw-body"><div class="vector-page-titlebar"><h1 class="firstHeading">What links to ${escapeHtml(target.replace(/_/g, " "))}</h1></div><ul>${list || "<li>No pages link here.</li>"}</ul></article>` }));
+      }
+      if (specialName === "wantedpages") {
+        const rows = await repo.getWantedPages(100);
+        const list = rows.map((r) => `<li><a class="new" href="${slugToHref(r.target_slug)}">${escapeHtml(r.target_slug.replace(/_/g, " "))}</a> (${r.refs} link${r.refs === 1 ? "" : "s"})</li>`).join("");
+        return c.html(await buildPageLayout(c, repo, { title: "Special:WantedPages", canonicalPath: "/wiki/Special:WantedPages", bodyHtml: `<article class="mw-body"><div class="vector-page-titlebar"><h1 class="firstHeading">Special:WantedPages</h1></div><ol>${list || "<li>No wanted pages!</li>"}</ol></article>` }));
+      }
+      if (specialName === "statistics" || specialName === "version") {
+        const stats = await repo.getStats();
+        return c.html(await buildPageLayout(c, repo, { title: `Special:${parsed.title}`, canonicalPath: `/wiki/Special:${parsed.title}`, bodyHtml: `<article class="mw-body"><div class="vector-page-titlebar"><h1 class="firstHeading">Special:${escapeHtml(parsed.title)}</h1></div><table class="wikitable" style="margin-top:1rem;"><tbody><tr><th>Engine</th><td>Antora Wiki 0.1.0 (MediaWiki Vector 2022–inspired)</td></tr><tr><th>Storage</th><td>SQLite / Cloudflare D1 + FTS5 + Scheduled GitHub Backups</td></tr><tr><th>Total pages</th><td>${stats.totalPages}</td></tr><tr><th>Articles</th><td>${stats.articles}</td></tr><tr><th>Templates</th><td>${stats.templates}</td></tr><tr><th>Categories</th><td>${stats.categories}</td></tr><tr><th>Revisions</th><td>${stats.revisions}</td></tr><tr><th>Indexed Antora 3 pages</th><td>${stats.antoraPages}</td></tr><tr><th>Drifted references</th><td>${stats.driftedRefs}</td></tr></tbody></table></article>` }));
+      }
+      if (specialName === "random") {
+        const pages = await repo.getAllPages({ namespace: 0, limit: 200 });
+        const pick = pages[Math.floor(Math.random() * pages.length)];
+        return c.redirect(pick ? slugToHref(pick.slug) : "/wiki/Main_Page", 302);
+      }
+      if (specialName === "files" || specialName === "export") {
+        return c.html(await buildPageLayout(c, repo, { title: `Special:${parsed.title}`, canonicalPath: `/wiki/Special:${parsed.title}`, bodyHtml: `<article class="mw-body"><div class="vector-page-titlebar"><h1 class="firstHeading">Special:${escapeHtml(parsed.title)}</h1></div><p><a class="hybrid-btn hybrid-btn-primary" href="/api/v1/backup/download">Download full JSON backup archive</a></p><p>Upload media via <code>POST /api/v1/files</code> (multipart form field <code>file</code>).</p></article>` }));
+      }
+      if (specialName === "movepage") {
+        const from = c.req.query("from") || "";
+        return c.html(await buildPageLayout(c, repo, { title: "Special:MovePage", canonicalPath: "/wiki/Special:MovePage", bodyHtml: `<article class="mw-body"><div class="vector-page-titlebar"><h1 class="firstHeading">Move page</h1></div><p>Move pages programmatically via <code>POST /api/v1/pages/:title/move</code> or CLI <code>antora-wiki move "${escapeHtml(from)}" "New_Title"</code>.</p></article>` }));
+      }
+      return c.redirect("/wiki/Special:AllPages", 302);
+    }
+
+    // Category page lists members
+    if (parsed.namespace === 14 && c.req.query("action") !== "edit") {
+      const members = await repo.getCategoryMembers(parsed.title);
+      const list = members.map((m) => `<li><a href="${slugToHref(m.slug)}">${escapeHtml(m.full_title)}</a></li>`).join("");
+      const existing = await repo.getPageByTitle(parsed.fullTitle);
+      const intro = existing?.page.rendered_html || "";
+      return c.html(
+        await buildPageLayout(c, repo, {
+          title: parsed.fullTitle,
+          canonicalPath: slugToHref(parsed.slug),
+          currentSlug: parsed.slug,
+          isContentPage: true,
+          bodyHtml: `<article class="mw-body"><div class="vector-page-titlebar"><h1 class="firstHeading"><span class="mw-page-title-namespace">Category:</span>${escapeHtml(parsed.title)}</h1></div><div class="mw-parser-output">${intro}<h2>Pages in category &ldquo;${escapeHtml(parsed.title)}&rdquo;</h2><p>${members.length} page${members.length === 1 ? "" : "s"} in this category.</p><ul>${list || "<li>Empty category.</li>"}</ul></div></article>`,
+        })
+      );
+    }
+
+    const action = c.req.query("action") || "view";
+    const [found, settings, auth] = await Promise.all([
+      repo.getPageByTitle(parsed.fullTitle),
+      repo.getSettings(),
+      resolveAuth(c.req.raw, db, c.env),
+    ]);
+    const editable = canEdit(auth, settings.edit_policy);
+
+    if (action === "edit") {
+      const section = Number(c.req.query("section") || 0);
+      const initialContent = found?.latestRevision
+        ? section > 0
+          ? extractSection(found.latestRevision.raw_content, section)
+          : found.latestRevision.raw_content
+        : "";
+      const bodyHtml = renderEditorBody({
+        title: parsed.fullTitle,
+        initialContent,
+        contentModel: found?.page.content_model ?? "wikitext",
+        baseRevId: found?.page.latest_rev_id ?? null,
+        section,
+        canEdit: editable,
+        isNew: !found,
+      });
+      return c.html(await buildPageLayout(c, repo, { title: `Editing ${parsed.fullTitle}`, canonicalPath: slugToHref(parsed.slug), currentSlug: parsed.slug, bodyHtml }));
+    }
+
+    if (!found) {
+      return c.html(
+        await buildPageLayout(c, repo, {
+          title: parsed.fullTitle,
+          canonicalPath: slugToHref(parsed.slug),
+          bodyHtml: renderMissingPage(parsed.fullTitle, editable),
+        }),
+        404
+      );
+    }
+
+    // Handle diff view
+    const diffRevId = c.req.query("diff");
+    if (diffRevId) {
+      const oldRevId = c.req.query("oldid");
+      const [newRev, oldRev] = await Promise.all([
+        repo.getRevision(Number(diffRevId)),
+        oldRevId ? repo.getRevision(Number(oldRevId)) : Promise.resolve(null),
+      ]);
+      if (newRev) {
+        return c.html(await buildPageLayout(c, repo, { title: `Diff: ${found.page.full_title}`, canonicalPath: slugToHref(found.page.slug), bodyHtml: renderDiffBody(found.page, oldRev, newRev) }));
+      }
+    }
+
+    if (action === "history") {
+      const revs = await repo.getRevisions(found.page.id, 100);
+      return c.html(await buildPageLayout(c, repo, { title: `History: ${found.page.full_title}`, canonicalPath: slugToHref(found.page.slug), bodyHtml: renderHistoryBody(found.page, revs) }));
+    }
+
+    // Follow redirect unless ?redirect=no
+    if (found.page.is_redirect && found.page.redirect_target && c.req.query("redirect") !== "no") {
+      return c.redirect(`${slugToHref(found.page.redirect_target)}?rdfrom=${encodeURIComponent(found.page.slug)}`, 302);
+    }
+
+    const [talkRow, subjRow, backlinks] = await Promise.all([
+      repo.getPageBySlug(parseTitle(parsed.talkTitle).slug),
+      repo.getPageBySlug(parseTitle(parsed.subjectTitle).slug),
+      repo.getBacklinks(found.page.slug),
+    ]);
+
+    const toc = JSON.parse(found.page.rendered_toc_json || "[]");
+    const styles = JSON.parse(found.page.rendered_styles_json || "[]");
+    const bodyHtml = renderArticleBody({
+      page: found.page,
+      latestRev: found.latestRevision,
+      talkExists: Boolean(talkRow),
+      subjectExists: Boolean(subjRow),
+      siteName: c.env.WIKI_SITE_NAME || settings.site_name,
+      canEdit: editable,
+      redirectedFrom: c.req.query("rdfrom") || null,
+      backlinksCount: backlinks.length,
+      antoraDocsUrl: c.env.HYBRID_DOCS_URL || settings.docs_base_url,
+    });
+
+    return c.html(
+      await buildPageLayout(c, repo, {
+        title: found.page.full_title,
+        canonicalPath: slugToHref(found.page.slug),
+        currentSlug: found.page.slug,
+        toc,
+        pageStyles: styles,
+        description: found.page.plain_text.slice(0, 155),
+        isContentPage: true,
+        breadcrumbs: [
+          { name: "Home", url: "/wiki/Main_Page" },
+          { name: found.page.full_title, url: slugToHref(found.page.slug) },
+        ],
+        bodyHtml,
+      })
+    );
+  });
+
+  return app;
+}

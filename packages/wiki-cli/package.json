@@ -1,0 +1,22 @@
+{
+  "name": "@antora-supplemental/wiki-cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "FreeCLI-aligned remote CLI for editing, searching, backing up, and syncing Antora 3 manifests with the Antora Supplemental Hybrid Wiki.",
+  "license": "MPL-2.0",
+  "bin": {
+    "antora-wiki": "./bin/antora-wiki.mjs"
+  },
+  "main": "./dist/src/client.js",
+  "types": "./dist/src/client.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "pnpm build && node --test dist/test/*.test.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.2"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "@antora-supplemental/hybrid-shell",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared hybrid container styling, MediaWiki Vector 2022 skin layer, overflow-safe sticky table headers, and self-hosted fonts bridging Antora 3 docs and the live wiki.",
+  "license": "MPL-2.0",
+  "exports": {
+    "./css/hybrid-shell.css": "./css/hybrid-shell.css",
+    "./css/mediawiki-vector2022.css": "./css/mediawiki-vector2022.css",
+    "./css/sticky-tables.css": "./css/sticky-tables.css",
+    "./js/sticky-tables.js": "./js/sticky-tables.js",
+    "./js/hybrid-shell.js": "./js/hybrid-shell.js"
+  },
+  "files": [
+    "css/**/*",
+    "js/**/*"
+  ],
+  "dependencies": {
+    "@fontsource-variable/newsreader": "^5.2.6",
+    "@fontsource-variable/plus-jakarta-sans": "^5.2.6",
+    "@fontsource-variable/source-sans-3": "^5.2.6",
+    "@fontsource/ibm-plex-mono": "^5.2.6"
+  }
+}

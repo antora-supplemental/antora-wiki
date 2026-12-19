@@ -1,0 +1,68 @@
+{
+  "name": "@antora-supplemental/wiki-bridge",
+  "version": "0.1.0",
+  "description": "Antora 3 extension bridging static docs with the Antora Supplemental Hybrid Wiki via wiki: macros, fragment manifest export, shared hybrid container styling, sticky table headers, and publish sync.",
+  "license": "MPL-2.0",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./macros": "./lib/asciidoc-wiki-macros.js"
+  },
+  "engines": {
+    "antora": "^3.1.0",
+    "node": ">=20"
+  },
+  "keywords": [
+    "antora",
+    "antora-extension",
+    "wiki",
+    "mediawiki",
+    "sticky-headers",
+    "hybrid-docs"
+  ],
+  "antoraRegistry": {
+    "layers": ["bolt-on"],
+    "antora": 3,
+    "requires": {},
+    "worksWith": {
+      "@antora-supplemental/facto-stack": ">=0.5.0",
+      "@antora-supplemental/valentus-theme": ">=4.0.0"
+    },
+    "uses": {
+      "valentus-layout-markup": ">=4",
+      "color-scheme-tokens": ">=0.5"
+    },
+    "provides": {
+      "wiki-bridge-manifest": "1"
+    },
+    "previews": [
+      {
+        "url": "preview.png",
+        "caption": "Antora 3 + MediaWiki Vector 2022 hybrid wiki (light mode)"
+      },
+      {
+        "url": "registry/previews/dark.png",
+        "caption": "Antora 3 + MediaWiki Vector 2022 hybrid wiki (dark mode)"
+      }
+    ],
+    "longDescription": "Connects Antora 3 static builds to the Antora Supplemental Hybrid Wiki using a two-turn exchange contract: resolves wiki: inline macros and wiki-callout:: blocks against live /api/v1/slugs metadata, injects shared hybrid chrome and overflow-safe sticky table headers, emits _/wiki-bridge/manifest.json with addressable HTML section fragments, and optionally pushes updates to the live wiki on publish."
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/antora-supplemental/antora-wiki.git",
+    "directory": "packages/antora-wiki-extension"
+  },
+  "homepage": "https://wiki.antora-supplemental.org",
+  "bugs": {
+    "url": "https://github.com/antora-supplemental/antora-wiki/issues"
+  },
+  "files": [
+    "lib/**/*",
+    "preview.png",
+    "registry/**/*"
+  ],
+  "scripts": {
+    "typecheck": "node --check lib/index.js && node --check lib/asciidoc-wiki-macros.js",
+    "test": "node --test test/*.test.js"
+  }
+}

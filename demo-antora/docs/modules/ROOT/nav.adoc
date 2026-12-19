@@ -1,0 +1,3 @@
+* xref:index.adoc[Overview]
+* xref:architecture.adoc[Hybrid Architecture]
+* xref:extensions-reference.adoc[Extensions Reference]

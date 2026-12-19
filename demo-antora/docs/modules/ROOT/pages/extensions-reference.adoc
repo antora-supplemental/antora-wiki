@@ -1,0 +1,15 @@
+= Extensions Reference
+
+Frequently edited reference catalogs are offloaded from static docs to the live wiki for instant hand edits and automated agent updates.
+
+wiki-callout::Reference:Antora_3_Extensions_Matrix[title="Live 45-Row Matrix",text="Edit rows, sort columns, and scroll with sticky table headers directly on the companion wiki."]
+
+== Summary Table
+
+[cols="2,1,2",options="header"]
+|===
+| Component | Storage | Role
+| `facto-stack` | Git / Antora 3 | Compose pack bundling Valentus extensions and diagnostics
+| `wiki-bridge` | Antora 3 Build + Wiki API | Manifest export, `wiki:` macros, shared hybrid shell, publish sync
+| `antora-wiki` | Cloudflare D1 + Git backup | MediaWiki Vector 2022 live wiki with sticky table headers
+|===

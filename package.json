@@ -1,0 +1,22 @@
+{
+  "name": "antora-wiki-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Hybrid Antora 3 + MediaWiki-compatible live wiki platform with sticky table headers, multi-format content models, unified search, and scheduled Git backups.",
+  "license": "MPL-2.0",
+  "packageManager": "pnpm@11.22.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm --filter @antora-supplemental/wikitext-engine build && pnpm --filter @antora-supplemental/wiki-app build && pnpm --filter @antora-supplemental/wiki-cli build",
+    "build:assets": "pnpm --filter @antora-supplemental/wiki-app build:assets",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "dev": "pnpm --filter @antora-supplemental/wiki-app dev",
+    "demo:antora": "node demo-antora/build-demo.mjs",
+    "deploy": "pnpm --filter @antora-supplemental/wiki-app deploy",
+    "verify:all": "pnpm typecheck && pnpm test && pnpm build"
+  }
+}

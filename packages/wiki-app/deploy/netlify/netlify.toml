@@ -1,0 +1,7 @@
+# Alternative Netlify + Turso deployment adapter for Antora Wiki
+[build]
+  command = "pnpm --filter @antora-supplemental/wiki-app build:assets"
+  publish = "public"
+
+[functions]
+  node_bundler = "esbuild"

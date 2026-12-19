@@ -1,0 +1,295 @@
+import { escapeHtml, slugToHref } from "@antora-supplemental/wikitext-engine";
+import type { AuthUser } from "../auth/auth.js";
+
+function pageHeader(title: string, badge = "Special"): string {
+  return `<div class="vector-page-titlebar"><h1 class="firstHeading">${escapeHtml(title)}</h1><div class="vector-page-titlebar-meta"><span class="hybrid-badge hybrid-badge-neutral">${escapeHtml(badge)}</span></div></div>`;
+}
+
+export function renderRecentChanges(rows: Array<{ rev_id: number; full_title: string; slug: string; author_name: string; source_kind: string; summary: string; size_delta: number; is_minor: number; created_at: string }>): string {
+  const trs = rows
+    .map(
+      (r) => `<tr>
+      <td>${escapeHtml(r.created_at.slice(0, 16).replace("T", " "))}</td>
+      <td><a href="${slugToHref(r.slug)}"><strong>${escapeHtml(r.full_title)}</strong></a></td>
+      <td>${escapeHtml(r.author_name)} <span class="hybrid-badge hybrid-badge-neutral">${escapeHtml(r.source_kind)}</span></td>
+      <td><span class="${r.size_delta > 0 ? "mw-plusminus-pos" : r.size_delta < 0 ? "mw-plusminus-neg" : "mw-plusminus-null"}">${r.size_delta > 0 ? "+" : ""}${r.size_delta}</span></td>
+      <td>${escapeHtml(r.summary || "")}</td>
+      <td><a href="${slugToHref(r.slug)}?action=history">hist</a></td>
+    </tr>`
+    )
+    .join("");
+  return `<article class="mw-body">${pageHeader("Special:RecentChanges")}
+    <table class="wikitable sticky-header sortable" style="width:100%;">
+      <thead><tr><th>Timestamp (UTC)</th><th>Page</th><th>Author</th><th>Delta</th><th>Summary</th><th>Log</th></tr></thead>
+      <tbody>${trs || '<tr><td colspan="6">No edits yet.</td></tr>'}</tbody>
+    </table></article>`;
+}
+
+export function renderAllPages(pages: Array<{ full_title: string; slug: string; namespace: number; content_model: string; is_redirect: number; updated_at: string }>, selectedNs?: number): string {
+  const nsOpts = [
+    ["", "All namespaces"], ["0", "Main"], ["1", "Talk"], ["4", "Project"], ["10", "Template"],
+    ["12", "Help"], ["14", "Category"], ["100", "Docs"], ["102", "Reference"], ["104", "Guide"],
+  ];
+  const rows = pages
+    .map(
+      (p) => `<tr>
+      <td><a href="${slugToHref(p.slug)}">${escapeHtml(p.full_title)}</a>${p.is_redirect ? ' <span class="hybrid-badge hybrid-badge-warn">redirect</span>' : ""}</td>
+      <td><code>${escapeHtml(p.content_model)}</code></td>
+      <td>${p.namespace}</td>
+      <td>${escapeHtml(p.updated_at.slice(0, 10))}</td>
+      <td><a href="${slugToHref(p.slug)}?action=edit">edit</a></td>
+    </tr>`
+    )
+    .join("");
+  return `<article class="mw-body">${pageHeader("Special:AllPages", `${pages.length} pages`)}
+    <form method="get" action="/wiki/Special:AllPages" style="margin:0.85rem 0;display:flex;gap:0.5rem;align-items:center;">
+      <label for="ns-filter">Namespace:</label>
+      <select id="ns-filter" name="ns" class="mw-select">${nsOpts.map(([v, l]) => `<option value="${v}"${String(selectedNs ?? "") === v ? " selected" : ""}>${l}</option>`).join("")}</select>
+      <button type="submit" class="hybrid-btn">Filter</button>
+    </form>
+    <table class="wikitable sticky-header sortable" style="width:100%;">
+      <thead><tr><th>Title</th><th>Content model</th><th>NS</th><th>Updated</th><th>Action</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></article>`;
+}
+
+export function renderCategories(cats: Array<{ category_name: string; count: number }>): string {
+  const items = cats
+    .map((c) => `<li><a href="/wiki/Category:${encodeURIComponent(c.category_name.replace(/ /g, "_"))}">${escapeHtml(c.category_name)}</a> (${c.count})</li>`)
+    .join("");
+  return `<article class="mw-body">${pageHeader("Special:Categories")}<ul>${items || "<li>No categories yet.</li>"}</ul></article>`;
+}
+
+export function renderUnifiedSearch(data: {
+  query: string;
+  scope: string;
+  wiki: Array<{ slug: string; title: string; namespace: number; snippet: string }>;
+  docs: Array<{ coord: string; title: string; component: string; url: string; snippet: string }>;
+}): string {
+  const wikiHtml = data.wiki
+    .map(
+      (h) => `<div class="mw-card"><a href="${slugToHref(h.slug)}" style="font-size:1.02rem;font-weight:700;">${escapeHtml(h.title)}</a> <span class="hybrid-badge hybrid-badge-live">Wiki</span><p style="margin:0.3rem 0 0;font-size:0.86rem;color:var(--color-subtle);">${escapeHtml(h.snippet)}</p></div>`
+    )
+    .join("");
+  const docsHtml = data.docs
+    .map(
+      (h) => `<div class="mw-card"><a href="${escapeHtml(h.url)}" target="_blank" rel="noopener" style="font-size:1.02rem;font-weight:700;">${escapeHtml(h.title)}</a> <span class="hybrid-badge hybrid-badge-docs">${escapeHtml(h.component)}</span><br><code style="font-size:0.75rem;">${escapeHtml(h.coord)}</code><p style="margin:0.3rem 0 0;font-size:0.86rem;color:var(--color-subtle);">${escapeHtml(h.snippet)}</p></div>`
+    )
+    .join("");
+
+  return `<article class="mw-body">${pageHeader("Special:Search", "Unified FTS5")}
+    <form method="get" action="/wiki/Special:Search" style="display:flex;gap:0.5rem;margin:0.9rem 0;flex-wrap:wrap;" toolname="special_search_form" tooldescription="Search across both live wiki pages and Antora 3 docs">
+      <input class="mw-input" type="search" name="q" value="${escapeHtml(data.query)}" placeholder="Search Wiki &amp; Antora 3 Docs…" style="flex:1;min-width:14rem;" />
+      <select name="scope" class="mw-select">
+        <option value="all"${data.scope === "all" ? " selected" : ""}>All sources (Wiki + Docs)</option>
+        <option value="wiki"${data.scope === "wiki" ? " selected" : ""}>Live Wiki only</option>
+        <option value="docs"${data.scope === "docs" ? " selected" : ""}>Antora 3 Docs only</option>
+      </select>
+      <button type="submit" class="hybrid-btn hybrid-btn-primary">Search</button>
+    </form>
+    ${data.query ? `<h2>Live Wiki (${data.wiki.length})</h2>${wikiHtml || '<p>No wiki matches. <a href="/wiki/' + encodeURIComponent(data.query.replace(/ /g, "_")) + '?action=edit">Create &ldquo;' + escapeHtml(data.query) + '&rdquo;</a></p>'}
+    <h2>Antora 3 Docs (${data.docs.length})</h2>${docsHtml || "<p>No ingested Antora docs matches.</p>"}` : "<p>Enter a query to search across both live wiki pages and ingested Antora 3 documentation.</p>"}
+  </article>`;
+}
+
+export function renderAntoraBridge(opts: {
+  manifests: Array<{ manifest_version: string; site_title: string; site_url: string; antora_version: string; page_count: number; is_active: number; ingested_at: string }>;
+  pages: Array<{ coord: string; component: string; version: string; title: string; url: string }>;
+  drifted: Array<{ page_slug: string; doc_coord: string; section: string; status: string }>;
+}): string {
+  const mRows = opts.manifests
+    .map(
+      (m) => `<tr><td><code>${escapeHtml(m.manifest_version.slice(0, 14))}</code> ${m.is_active ? '<span class="hybrid-badge hybrid-badge-live">active</span>' : ""}</td><td>${escapeHtml(m.site_title)}</td><td><a class="external" href="${escapeHtml(m.site_url)}" target="_blank" rel="noopener">${escapeHtml(m.site_url)}</a></td><td>${m.page_count}</td><td>${escapeHtml(m.ingested_at.slice(0, 16).replace("T", " "))}</td></tr>`
+    )
+    .join("");
+  const dRows = opts.drifted
+    .map(
+      (d) => `<tr><td><a href="${slugToHref(d.page_slug)}">${escapeHtml(d.page_slug)}</a></td><td><code>${escapeHtml(d.doc_coord)}${d.section ? "#" + escapeHtml(d.section) : ""}</code></td><td><span class="hybrid-badge hybrid-badge-warn">${escapeHtml(d.status)}</span></td></tr>`
+    )
+    .join("");
+  const pRows = opts.pages
+    .map(
+      (p) => `<tr><td><code>${escapeHtml(p.coord)}</code></td><td>${escapeHtml(p.component)}</td><td><a class="external" href="${escapeHtml(p.url)}" target="_blank" rel="noopener">${escapeHtml(p.title)}</a></td><td><code>{{#antora:${escapeHtml(p.coord)}}}</code></td></tr>`
+    )
+    .join("");
+
+  return `<article class="mw-body">${pageHeader("Special:AntoraBridge", "Two-Turn Exchange")}
+    <p>Ingested immutable Antora 3 manifests power bidirectional cross-links (<code>[[docs:coord]]</code>), live fragment transclusion (<code>{{#antora:coord}}</code>), unified FTS5 search, and reference-drift detection.</p>
+    <h2>Manifests</h2>
+    <table class="wikitable sticky-header" style="width:100%;">
+      <thead><tr><th>Version</th><th>Site</th><th>Base URL</th><th>Pages</th><th>Ingested (UTC)</th></tr></thead>
+      <tbody>${mRows || '<tr><td colspan="5">No Antora manifest ingested yet. Run <code>antora-wiki antora-sync &lt;site-dir&gt;</code>.</td></tr>'}</tbody>
+    </table>
+    <h2>Reference Drift Queue (${opts.drifted.length})</h2>
+    <table class="wikitable sticky-header" style="width:100%;">
+      <thead><tr><th>Wiki Page</th><th>Antora Coordinate</th><th>Status</th></tr></thead>
+      <tbody>${dRows || '<tr><td colspan="3">All wiki &rarr; Antora references resolve cleanly!</td></tr>'}</tbody>
+    </table>
+    <h2>Indexed Antora 3 Pages (${opts.pages.length})</h2>
+    <table class="wikitable sticky-header sortable" style="width:100%;">
+      <thead><tr><th>Coordinate</th><th>Component</th><th>Title</th><th>Transclude Syntax</th></tr></thead>
+      <tbody>${pRows || '<tr><td colspan="4">No pages indexed yet.</td></tr>'}</tbody>
+    </table></article>`;
+}
+
+export function renderSettingsPage(opts: {
+  settings: Record<string, string>;
+  backups: Array<{ id: number; trigger_kind: string; target: string; status: string; commit_sha: string | null; page_count: number; duration_ms: number; message: string; created_at: string }>;
+  tokens: Array<{ id: number; label: string; token_prefix: string; role: string; last_used_at: string | null; revoked_at: string | null }>;
+  auth: AuthUser;
+  hasGitHubToken: boolean;
+  hasS3Creds: boolean;
+  flash?: string;
+  newToken?: string;
+}): string {
+  const s = opts.settings;
+  const bRows = opts.backups
+    .map(
+      (b) => `<tr><td>${escapeHtml(b.created_at.slice(0, 16).replace("T", " "))}</td><td>${escapeHtml(b.trigger_kind)}</td><td><span class="hybrid-badge ${b.status === "ok" ? "hybrid-badge-live" : b.status === "skipped" ? "hybrid-badge-warn" : "hybrid-badge-danger"}">${escapeHtml(b.status)}</span></td><td>${b.page_count}</td><td><code>${escapeHtml(b.commit_sha?.slice(0, 8) || "—")}</code></td><td>${escapeHtml(b.message)}</td></tr>`
+    )
+    .join("");
+  const tRows = opts.tokens
+    .map(
+      (t) => `<tr><td>${escapeHtml(t.label)}</td><td><code>${escapeHtml(t.token_prefix)}…</code></td><td>${escapeHtml(t.role)}</td><td>${escapeHtml(t.last_used_at?.slice(0, 16) || "never")}</td><td>${t.revoked_at ? "revoked" : `<form method="post" action="/special/tokens/${t.id}/revoke" style="margin:0"><button class="mw-tool-btn" type="submit">Revoke</button></form>`}</td></tr>`
+    )
+    .join("");
+
+  const canAdmin = opts.auth.role === "admin";
+
+  return `<article class="mw-body">${pageHeader("Special:Settings", "Options & Backups")}
+    ${opts.flash ? `<div class="mw-message-box mw-message-box-success"><p>${escapeHtml(opts.flash)}</p></div>` : ""}
+    ${opts.newToken ? `<div class="mw-message-box mw-message-box-warning"><div class="ambox-title">Copy your new API token now (shown once)</div><p><code>${escapeHtml(opts.newToken)}</code></p></div>` : ""}
+
+    <div class="mw-message-box ambox-notice">
+      <div class="ambox-title">Storage architecture</div>
+      <p>Live reads &amp; mutations run against <strong>SQLite / Cloudflare D1</strong> (not Git) for sub-20ms speed and FTS5 search. Git is used strictly as <strong>scheduled backup storage</strong>.</p>
+    </div>
+
+    ${!canAdmin ? `<div class="mw-message-box mw-message-box-warning"><p>Sign in as an administrator at <a href="/wiki/Special:Login">Special:Login</a> to modify settings, trigger backups, or mint API tokens.</p></div>` : ""}
+
+    <form method="post" action="/special/settings" class="mw-card" style="display:grid;gap:0.75rem;max-width:46rem;">
+      <h2 style="margin:0;">General &amp; Git Backup Settings</h2>
+      <label style="display:grid;gap:0.2rem;"><span>Site name</span><input class="mw-input" name="site_name" value="${escapeHtml(s.site_name)}" ${canAdmin ? "" : "disabled"} /></label>
+      <label style="display:grid;gap:0.2rem;"><span>Linked Antora 3 Docs URL</span><input class="mw-input" name="docs_base_url" value="${escapeHtml(s.docs_base_url)}" ${canAdmin ? "" : "disabled"} /></label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+        <label style="display:grid;gap:0.2rem;"><span>Sticky table headers default</span>
+          <select class="mw-select" name="sticky_tables_default" ${canAdmin ? "" : "disabled"}>
+            <option value="on"${s.sticky_tables_default !== "off" ? " selected" : ""}>Enabled (default)</option>
+            <option value="off"${s.sticky_tables_default === "off" ? " selected" : ""}>Opt-in per table</option>
+          </select>
+        </label>
+        <label style="display:grid;gap:0.2rem;"><span>Edit policy</span>
+          <select class="mw-select" name="edit_policy" ${canAdmin ? "" : "disabled"}>
+            <option value="auth-required"${s.edit_policy !== "open" ? " selected" : ""}>Authenticated users &amp; API tokens</option>
+            <option value="open"${s.edit_policy === "open" ? " selected" : ""}>Open wiki (anyone can edit)</option>
+          </select>
+        </label>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+        <label style="display:grid;gap:0.2rem;"><span>Automated Git backup schedule</span>
+          <select class="mw-select" name="backup_schedule" ${canAdmin ? "" : "disabled"}>
+            <option value="off"${s.backup_schedule === "off" ? " selected" : ""}>Off (manual only)</option>
+            <option value="daily"${s.backup_schedule === "daily" ? " selected" : ""}>Daily (via hourly cron check)</option>
+            <option value="weekly"${s.backup_schedule === "weekly" ? " selected" : ""}>Weekly (via hourly cron check)</option>
+          </select>
+        </label>
+        <label style="display:grid;gap:0.2rem;"><span>Backup branch</span><input class="mw-input" name="backup_branch" value="${escapeHtml(s.backup_branch)}" ${canAdmin ? "" : "disabled"} /></label>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+        <label style="display:grid;gap:0.2rem;"><span>GitHub backup repo (<code>owner/repo</code>)</span><input class="mw-input" name="backup_repo" placeholder="antora-supplemental/wiki-backups" value="${escapeHtml(s.backup_repo)}" ${canAdmin ? "" : "disabled"} /></label>
+        <label style="display:grid;gap:0.2rem;"><span>Repo path prefix</span><input class="mw-input" name="backup_path_prefix" value="${escapeHtml(s.backup_path_prefix)}" ${canAdmin ? "" : "disabled"} /></label>
+      </div>
+      <p style="margin:0;font-size:0.82rem;color:var(--color-subtle);">
+        <code>GITHUB_BACKUP_TOKEN</code> secret: <strong>${opts.hasGitHubToken ? "Configured" : "Not set"}</strong> &middot;
+        Backblaze B2 / S3 creds: <strong>${opts.hasS3Creds ? "Configured" : "Using built-in D1 media store"}</strong> &middot;
+        Last backup: <strong>${escapeHtml(s.last_backup_at || "Never")}</strong>
+      </p>
+      <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+        <button type="submit" class="hybrid-btn hybrid-btn-primary" ${canAdmin ? "" : "disabled"}>Save settings</button>
+        <a class="hybrid-btn" href="/api/v1/backup/download">Download backup archive (.json)</a>
+      </div>
+    </form>
+
+    <div style="margin:0.85rem 0;display:flex;gap:0.5rem;">
+      <form method="post" action="/special/backup/run" style="margin:0"><button type="submit" class="hybrid-btn" ${canAdmin ? "" : "disabled"}>Run Git backup now</button></form>
+    </div>
+
+    <h2>Backup History</h2>
+    <table class="wikitable sticky-header" style="width:100%;">
+      <thead><tr><th>When (UTC)</th><th>Trigger</th><th>Status</th><th>Pages</th><th>Commit</th><th>Message</th></tr></thead>
+      <tbody>${bRows || '<tr><td colspan="6">No backup runs recorded yet.</td></tr>'}</tbody>
+    </table>
+
+    <h2>Agent &amp; CLI API Tokens</h2>
+    ${canAdmin ? `<form method="post" action="/special/tokens" style="display:flex;gap:0.5rem;margin-bottom:0.75rem;flex-wrap:wrap;">
+      <input class="mw-input" name="label" placeholder="Token label (e.g., cursor-agent)" required />
+      <select class="mw-select" name="role"><option value="agent">agent (edit &amp; sync)</option><option value="admin">admin (full access)</option></select>
+      <button type="submit" class="hybrid-btn hybrid-btn-primary">Create token</button>
+    </form>` : ""}
+    <table class="wikitable" style="width:100%;">
+      <thead><tr><th>Label</th><th>Prefix</th><th>Role</th><th>Last used</th><th>Action</th></tr></thead>
+      <tbody>${tRows || '<tr><td colspan="5">No database tokens minted yet. Bootstrap <code>WIKI_API_TOKEN</code> secret may also be used.</td></tr>'}</tbody>
+    </table></article>`;
+}
+
+export function renderLoginPage(opts: {
+  hasUsers: boolean;
+  oidcEnabled: boolean;
+  error?: string;
+  notice?: string;
+  resetToken?: string;
+}): string {
+  return `<article class="mw-body">${pageHeader("Special:Login", "Account & Reset")}
+    ${opts.error ? `<div class="mw-message-box mw-message-box-error"><p>${escapeHtml(opts.error)}</p></div>` : ""}
+    ${opts.notice ? `<div class="mw-message-box mw-message-box-success"><p>${escapeHtml(opts.notice)}</p></div>` : ""}
+
+    <div class="mw-grid-cards" style="max-width:52rem;">
+      <div class="mw-card">
+        <h3>${opts.hasUsers ? "Sign in" : "Create initial admin account"}</h3>
+        <form method="post" action="${opts.hasUsers ? "/special/login" : "/special/signup"}" style="display:grid;gap:0.55rem;" toolname="wiki_login_form" tooldescription="Sign in to the wiki">
+          <label style="display:grid;gap:0.2rem;"><span>Username</span><input class="mw-input" name="username" required autocomplete="username" /></label>
+          ${!opts.hasUsers ? '<label style="display:grid;gap:0.2rem;"><span>Email</span><input class="mw-input" type="email" name="email" required /></label>' : ""}
+          <label style="display:grid;gap:0.2rem;"><span>Password</span><input class="mw-input" type="password" name="password" required minlength="8" autocomplete="${opts.hasUsers ? "current-password" : "new-password"}" /></label>
+          <button type="submit" class="hybrid-btn hybrid-btn-primary">${opts.hasUsers ? "Log in" : "Create admin &amp; log in"}</button>
+        </form>
+        ${opts.oidcEnabled ? `<div style="margin-top:0.8rem;border-top:1px solid var(--border-color-muted);padding-top:0.8rem;"><a class="hybrid-btn" style="width:100%;" href="/auth/oidc/start">Sign in with DevCentr OIDC</a></div>` : ""}
+      </div>
+
+      <div class="mw-card">
+        <h3>Reset password</h3>
+        <p style="font-size:0.82rem;color:var(--color-subtle);margin-top:0;">Enter your email or username to request a single-use reset token (revokes all other sessions once used).</p>
+        <form method="post" action="/special/login/reset-request" style="display:grid;gap:0.55rem;">
+          <label style="display:grid;gap:0.2rem;"><span>Username or email</span><input class="mw-input" name="identifier" required /></label>
+          <button type="submit" class="hybrid-btn">Request reset</button>
+        </form>
+        ${opts.resetToken ? `<hr /><form method="post" action="/special/login/reset-confirm" style="display:grid;gap:0.55rem;">
+          <input type="hidden" name="token" value="${escapeHtml(opts.resetToken)}" />
+          <label style="display:grid;gap:0.2rem;"><span>New password</span><input class="mw-input" type="password" name="password" minlength="8" required /></label>
+          <button type="submit" class="hybrid-btn hybrid-btn-primary">Confirm password reset</button>
+        </form>` : `<hr /><form method="post" action="/special/login/reset-confirm" style="display:grid;gap:0.55rem;">
+          <label style="display:grid;gap:0.2rem;"><span>Reset token</span><input class="mw-input" name="token" placeholder="Paste single-use token" required /></label>
+          <label style="display:grid;gap:0.2rem;"><span>New password</span><input class="mw-input" type="password" name="password" minlength="8" required /></label>
+          <button type="submit" class="hybrid-btn">Reset with token</button>
+        </form>`}
+      </div>
+    </div></article>`;
+}
+
+export function renderApiSandbox(publicUrl: string): string {
+  const base = publicUrl.replace(/\/$/, "");
+  return `<article class="mw-body">${pageHeader("Special:ApiSandbox", "REST + Action API")}
+    <p>Explore both the modern JSON REST API (<code>/api/v1/*</code>) and the MediaWiki-compatible Action API (<code>/w/api.php</code>).</p>
+    <p><a class="hybrid-btn hybrid-btn-primary" href="/api/v1/openapi.json" target="_blank">OpenAPI 3.1 JSON</a> <a class="hybrid-btn" href="/w/api.php?action=query&meta=siteinfo&format=json" target="_blank">Test siteinfo</a></p>
+    <table class="wikitable sticky-header" style="width:100%;">
+      <thead><tr><th>Endpoint</th><th>Example command</th></tr></thead>
+      <tbody>
+        <tr><td><code>GET /api/v1/search</code></td><td><code>curl "${escapeHtml(base)}/api/v1/search?q=antora"</code></td></tr>
+        <tr><td><code>GET /api/v1/pages/:title</code></td><td><code>curl "${escapeHtml(base)}/api/v1/pages/Main_Page"</code></td></tr>
+        <tr><td><code>PUT /api/v1/pages/:title</code></td><td><code>curl -X PUT -H "Authorization: Bearer $ANTORA_WIKI_TOKEN" -H "Content-Type: application/json" -d '{"content":"Hello","summary":"Agent edit"}' "${escapeHtml(base)}/api/v1/pages/Sandbox"</code></td></tr>
+        <tr><td><code>GET /api/v1/slugs</code></td><td><code>curl "${escapeHtml(base)}/api/v1/slugs"</code></td></tr>
+        <tr><td><code>POST /api/v1/antora/ingest</code></td><td><code>antora-wiki antora-sync ./demo-antora/build/site</code></td></tr>
+        <tr><td><code>GET /api/v1/backup/download</code></td><td><code>curl -o backup.json "${escapeHtml(base)}/api/v1/backup/download"</code></td></tr>
+        <tr><td><code>GET /w/api.php</code></td><td><code>curl "${escapeHtml(base)}/w/api.php?action=query&amp;list=allpages&amp;format=json"</code></td></tr>
+      </tbody>
+    </table></article>`;
+}

@@ -1,0 +1,16 @@
+diff --git a/resources/skins.vector.styles/layouts/screen.less b/resources/skins.vector.styles/layouts/screen.less
+index 49263cf..d9217aa 100644
+--- a/resources/skins.vector.styles/layouts/screen.less
++++ b/resources/skins.vector.styles/layouts/screen.less
+@@ -18,6 +18,11 @@ body {
+ 	.client-js.vector-sticky-header-enabled {
+ 		scroll-padding-top: @height-header;
+ 	}
++
++	// Expose Vector's persistent sticky header height for sticky table headers (T42763).
++	.client-js.vector-sticky-header-enabled .vector-sticky-header-visible {
++		--mw-sticky-header-offset: @height-header;
++	}
+ }
+ 
+ .mw-body,

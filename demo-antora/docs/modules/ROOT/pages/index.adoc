@@ -1,0 +1,11 @@
+= Antora 3 + Live Wiki Bridge Demo
+
+This real **Antora 3** component demonstrates bidirectional metadata exchange between static Git-backed docs (built with Valentus v4) and the live wiki:Main_Page[Main Page].
+
+wiki-callout::Reference:Wikitext_Formatting_Guide[title="Explore Live Wiki Formatting",text="Test MediaWiki templates, Infoboxes, citations, parser functions, and multi-row sticky headers in the companion wiki."]
+
+== Key Links
+
+* View the living 45-row catalog: wiki:Reference:Antora_3_Extensions_Matrix[Antora 3 Extensions Matrix]
+* Read the architecture contract: xref:architecture.adoc[Two-Turn Hybrid Architecture]
+* Inspect the offloaded reference index: xref:extensions-reference.adoc[Extensions Reference]

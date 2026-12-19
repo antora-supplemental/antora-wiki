@@ -1,0 +1,54 @@
+diff --git a/resources/src/mediawiki.skinning/content.tables-print.less b/resources/src/mediawiki.skinning/content.tables-print.less
+index 867c149..05b48e7 100644
+--- a/resources/src/mediawiki.skinning/content.tables-print.less
++++ b/resources/src/mediawiki.skinning/content.tables-print.less
+@@ -30,6 +30,12 @@
+ 	> * > tr > th {
+ 		text-align: center;
+ 	}
++
++	&.mw-sticky-header > thead > tr > th,
++	&.sticky-header > thead > tr > th {
++		position: static;
++		box-shadow: none;
++	}
+ }
+ 
+ table.listing {
+diff --git a/resources/src/mediawiki.skinning/content.tables.less b/resources/src/mediawiki.skinning/content.tables.less
+index 86341c2..fb30476 100644
+--- a/resources/src/mediawiki.skinning/content.tables.less
++++ b/resources/src/mediawiki.skinning/content.tables.less
+@@ -59,3 +59,32 @@
+ 		}
+ 	}
+ }
++
++/* Native sticky table headers (T42763). Skins with persistent headers set
++ * --mw-sticky-header-offset (e.g., Vector 2022 sets it to @height-header). */
++@media screen {
++	.mw-parser-output table.wikitable.mw-sticky-header > thead > tr > th,
++	.mw-parser-output table.wikitable.sticky-header > thead > tr > th {
++		position: -webkit-sticky;
++		position: sticky;
++		top: ~'calc( var( --mw-sticky-header-offset, 0px ) + var( --mw-sticky-row-offset, 0px ) )';
++		z-index: 10;
++		background-color: @background-color-neutral;
++		color: @color-base;
++		/* Preserve borders under border-collapse: collapse while scrolled. */
++		box-shadow:
++			inset 0 1px 0 @border-color-base,
++			inset 0 -2px 0 @border-color-base,
++			inset -1px 0 0 @border-color-base;
++		background-clip: padding-box;
++	}
++
++	.mw-parser-output table.wikitable.mw-sticky-header > thead > tr > th:first-child,
++	.mw-parser-output table.wikitable.sticky-header > thead > tr > th:first-child {
++		box-shadow:
++			inset 1px 0 0 @border-color-base,
++			inset 0 1px 0 @border-color-base,
++			inset 0 -2px 0 @border-color-base,
++			inset -1px 0 0 @border-color-base;
++	}
++}

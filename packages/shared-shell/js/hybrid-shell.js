@@ -1,0 +1,328 @@
+/*
+ * Shared Hybrid Shell Runtime (@antora-supplemental/hybrid-shell)
+ * - Syncs Light/Dark theme with Valentus (localStorage['antora-theme-mode'])
+ * - Syncs Vector 2022 Appearance settings (font size, content width, sticky tables)
+ * - Powers left-sidebar Contents/Page-Tree tabs & active heading scroll-spy
+ * - Powers unified Search/Ask omnibox dropdown (Wiki + Antora Docs)
+ * - Powers collapsible blocks, keyboard shortcuts, and WebMCP (document.modelContext)
+ */
+(function () {
+  "use strict";
+
+  function applyTheme(mode) {
+    const html = document.documentElement;
+    const isDark = mode === "dark" || (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    html.classList.toggle("dark-theme", isDark);
+    html.classList.toggle("skin-theme-clientpref-night", isDark);
+    html.setAttribute("data-theme", isDark ? "dark" : "light");
+    const btn = document.getElementById("hybrid-theme-toggle");
+    if (btn) btn.setAttribute("aria-pressed", String(isDark));
+  }
+
+  function initAppearance() {
+    const html = document.documentElement;
+    const savedTheme = localStorage.getItem("antora-theme-mode") || "system";
+    applyTheme(savedTheme);
+
+    const savedSize = localStorage.getItem("mw-font-size") || "1";
+    html.classList.remove(
+      "vector-feature-custom-font-size-clientpref-0",
+      "vector-feature-custom-font-size-clientpref-1",
+      "vector-feature-custom-font-size-clientpref-2"
+    );
+    html.classList.add("vector-feature-custom-font-size-clientpref-" + savedSize);
+
+    const savedWidth = localStorage.getItem("mw-content-width") || "1";
+    html.classList.toggle("vector-feature-limited-width-clientpref-0", savedWidth === "0");
+
+    const defaultSticky = html.getAttribute("data-sticky-tables") || "on";
+    const savedSticky = localStorage.getItem("mw-sticky-tables") || defaultSticky;
+    html.setAttribute("data-sticky-tables", savedSticky);
+
+    const toggleBtn = document.getElementById("hybrid-theme-toggle");
+    if (toggleBtn) {
+      toggleBtn.addEventListener("click", () => {
+        const next = html.classList.contains("dark-theme") ? "light" : "dark";
+        localStorage.setItem("antora-theme-mode", next);
+        applyTheme(next);
+        document.querySelectorAll('input[name="mw-theme"]').forEach((r) => {
+          r.checked = r.value === next;
+        });
+      });
+    }
+
+    document.querySelectorAll('input[name="mw-theme"]').forEach((r) => {
+      r.checked = r.value === savedTheme;
+      r.addEventListener("change", () => {
+        localStorage.setItem("antora-theme-mode", r.value);
+        applyTheme(r.value);
+      });
+    });
+
+    document.querySelectorAll('input[name="mw-font-size"]').forEach((r) => {
+      r.checked = r.value === savedSize;
+      r.addEventListener("change", () => {
+        localStorage.setItem("mw-font-size", r.value);
+        html.classList.remove(
+          "vector-feature-custom-font-size-clientpref-0",
+          "vector-feature-custom-font-size-clientpref-1",
+          "vector-feature-custom-font-size-clientpref-2"
+        );
+        html.classList.add("vector-feature-custom-font-size-clientpref-" + r.value);
+      });
+    });
+
+    document.querySelectorAll('input[name="mw-content-width"]').forEach((r) => {
+      r.checked = r.value === savedWidth;
+      r.addEventListener("change", () => {
+        localStorage.setItem("mw-content-width", r.value);
+        html.classList.toggle("vector-feature-limited-width-clientpref-0", r.value === "0");
+      });
+    });
+
+    const stickyToggle = document.getElementById("mw-sticky-tables-toggle");
+    if (stickyToggle) {
+      stickyToggle.checked = savedSticky !== "off";
+      stickyToggle.addEventListener("change", () => {
+        const v = stickyToggle.checked ? "on" : "off";
+        localStorage.setItem("mw-sticky-tables", v);
+        html.setAttribute("data-sticky-tables", v);
+        if (window.AntoraWikiStickyTables) window.AntoraWikiStickyTables.enhance(document);
+      });
+    }
+  }
+
+  function initSidebarTabs() {
+    const tabs = document.querySelectorAll("[data-sidebar-tab]");
+    const panels = document.querySelectorAll("[data-sidebar-panel]");
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const target = tab.getAttribute("data-sidebar-tab");
+        tabs.forEach((t) => t.classList.toggle("is-active", t === tab));
+        panels.forEach((p) => {
+          p.hidden = p.getAttribute("data-sidebar-panel") !== target;
+        });
+      });
+    });
+  }
+
+  function initTocScrollSpy() {
+    const links = Array.from(document.querySelectorAll(".vector-toc-list a[href^='#']"));
+    if (!links.length || !("IntersectionObserver" in window)) return;
+    const map = new Map();
+    const targets = [];
+    links.forEach((a) => {
+      const id = decodeURIComponent(a.getAttribute("href").slice(1));
+      const el = document.getElementById(id);
+      if (el) {
+        map.set(el, a);
+        targets.push(el);
+      }
+    });
+    if (!targets.length) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        const vis = entries.filter((e) => e.isIntersecting);
+        if (!vis.length) return;
+        vis.sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        const activeLink = map.get(vis[0].target);
+        if (activeLink) {
+          links.forEach((l) => l.classList.toggle("is-active", l === activeLink));
+        }
+      },
+      { rootMargin: "-80px 0px -65% 0px", threshold: 0 }
+    );
+    targets.forEach((t) => io.observe(t));
+  }
+
+  function initCollapsibles() {
+    document.addEventListener("click", (ev) => {
+      const trigger = ev.target.closest("[data-mw-collapse-toggle]");
+      if (!trigger) return;
+      const box = trigger.closest(".mw-collapsible");
+      if (!box) return;
+      const collapsed = box.classList.toggle("is-collapsed");
+      const btn = box.querySelector(".mw-collapsible-toggle");
+      if (btn) btn.textContent = collapsed ? "[show]" : "[hide]";
+    });
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function initUnifiedSearch() {
+    const input = document.getElementById("hybrid-search-input");
+    const dd = document.getElementById("hybrid-search-dropdown");
+    if (!input || !dd) return;
+    let timer = null;
+    let activeIdx = -1;
+
+    function close() {
+      dd.hidden = true;
+      activeIdx = -1;
+    }
+
+    async function run(q) {
+      if (!q.trim()) {
+        close();
+        return;
+      }
+      try {
+        const res = await fetch("/api/v1/search?q=" + encodeURIComponent(q) + "&limit=8");
+        if (!res.ok) return;
+        const data = await res.json();
+        const wikiHits = data.wiki || [];
+        const docsHits = data.docs || [];
+        if (!wikiHits.length && !docsHits.length) {
+          dd.innerHTML = `<div class="hybrid-search-empty">No matches for <strong>${escapeHtml(q)}</strong>. <a href="/wiki/${encodeURIComponent(q.replace(/ /g, "_"))}?action=edit">Create page &rarr;</a></div>`;
+          dd.hidden = false;
+          return;
+        }
+        let html = "";
+        if (wikiHits.length) {
+          html += `<div class="hybrid-search-group-label">Live Wiki</div>`;
+          for (const h of wikiHits) {
+            html += `<a class="hybrid-search-hit" href="/wiki/${encodeURIComponent(h.slug)}"><span class="hybrid-search-hit-head"><span class="hybrid-badge hybrid-badge-live">Wiki</span>${escapeHtml(h.title)}</span>${h.snippet ? `<span class="hybrid-search-hit-snippet">${escapeHtml(h.snippet)}</span>` : ""}</a>`;
+          }
+        }
+        if (docsHits.length) {
+          html += `<div class="hybrid-search-group-label">Antora 3 Docs</div>`;
+          for (const h of docsHits) {
+            html += `<a class="hybrid-search-hit" href="${escapeHtml(h.url)}" target="_blank" rel="noopener"><span class="hybrid-search-hit-head"><span class="hybrid-badge hybrid-badge-docs">${escapeHtml(h.component || "Docs")}</span>${escapeHtml(h.title)}</span>${h.snippet ? `<span class="hybrid-search-hit-snippet">${escapeHtml(h.snippet)}</span>` : ""}</a>`;
+          }
+        }
+        html += `<a class="hybrid-search-hit" href="/wiki/Special:Search?q=${encodeURIComponent(q)}"><span class="hybrid-search-hit-head" style="color:var(--hybrid-accent)">Full unified search for &ldquo;${escapeHtml(q)}&rdquo; &rarr;</span></a>`;
+        dd.innerHTML = html;
+        dd.hidden = false;
+        activeIdx = -1;
+      } catch {
+        // silent offline fallback
+      }
+    }
+
+    input.addEventListener("input", () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => run(input.value), 160);
+    });
+
+    input.addEventListener("keydown", (ev) => {
+      const items = Array.from(dd.querySelectorAll(".hybrid-search-hit"));
+      if (ev.key === "Escape") {
+        close();
+        input.blur();
+      } else if (ev.key === "ArrowDown" && items.length) {
+        ev.preventDefault();
+        activeIdx = (activeIdx + 1) % items.length;
+        items.forEach((el, i) => el.classList.toggle("is-selected", i === activeIdx));
+      } else if (ev.key === "ArrowUp" && items.length) {
+        ev.preventDefault();
+        activeIdx = (activeIdx - 1 + items.length) % items.length;
+        items.forEach((el, i) => el.classList.toggle("is-selected", i === activeIdx));
+      } else if (ev.key === "Enter" && activeIdx >= 0 && items[activeIdx]) {
+        ev.preventDefault();
+        window.location.href = items[activeIdx].getAttribute("href");
+      }
+    });
+
+    document.addEventListener("click", (ev) => {
+      if (!ev.target.closest(".hybrid-search-wrap")) close();
+    });
+  }
+
+  function initShortcuts() {
+    document.addEventListener("keydown", (ev) => {
+      const inField = /^(INPUT|TEXTAREA|SELECT)$/.test((ev.target && ev.target.tagName) || "");
+      if ((ev.key === "k" || ev.key === "K") && (ev.ctrlKey || ev.metaKey)) {
+        ev.preventDefault();
+        const input = document.getElementById("hybrid-search-input");
+        if (input) input.focus();
+      } else if (ev.key === "/" && !inField) {
+        ev.preventDefault();
+        const input = document.getElementById("hybrid-search-input");
+        if (input) input.focus();
+      } else if (ev.altKey && ev.shiftKey && ev.key.toLowerCase() === "e") {
+        const editLink = document.querySelector("[data-shortcut='edit']");
+        if (editLink) window.location.href = editLink.getAttribute("href");
+      } else if (ev.altKey && ev.shiftKey && ev.key.toLowerCase() === "h") {
+        const histLink = document.querySelector("[data-shortcut='history']");
+        if (histLink) window.location.href = histLink.getAttribute("href");
+      }
+    });
+  }
+
+  // WebMCP (mandatory Band A baseline: document.modelContext)
+  function initWebMCP() {
+    const mc = document.modelContext;
+    if (!mc || typeof mc.registerTool !== "function") return;
+    const tools = [
+      {
+        name: "search_hybrid_wiki",
+        description: "Search across live wiki pages and ingested Antora 3 documentation.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            query: { type: "string", description: "Search query string" },
+            scope: { type: "string", enum: ["all", "wiki", "docs"], description: "Limit results to wiki, docs, or both" },
+          },
+          required: ["query"],
+        },
+        execute: async ({ query, scope }) => {
+          const res = await fetch(`/api/v1/search?q=${encodeURIComponent(query)}&scope=${encodeURIComponent(scope || "all")}`);
+          return res.json();
+        },
+      },
+      {
+        name: "get_wiki_page",
+        description: "Fetch a wiki page's metadata and raw source text by title.",
+        inputSchema: {
+          type: "object",
+          properties: { title: { type: "string", description: "Wiki page title (e.g., Main_Page)" } },
+          required: ["title"],
+        },
+        execute: async ({ title }) => {
+          const res = await fetch(`/api/v1/pages/${encodeURIComponent(title)}`);
+          return res.json();
+        },
+      },
+      {
+        name: "get_site_entrypoints",
+        description: "List primary navigation entry points for this hybrid Antora + Wiki site.",
+        inputSchema: { type: "object", properties: {} },
+        execute: async () => ({
+          mainPage: "/wiki/Main_Page",
+          search: "/wiki/Special:Search",
+          recentChanges: "/wiki/Special:RecentChanges",
+          antoraBridge: "/wiki/Special:AntoraBridge",
+          settings: "/wiki/Special:Settings",
+          apiSandbox: "/wiki/Special:ApiSandbox",
+          openApi: "/api/v1/openapi.json",
+          login: "/wiki/Special:Login",
+        }),
+      },
+    ];
+    for (const t of tools) {
+      try {
+        mc.registerTool(t);
+      } catch {
+        // Ignore duplicate registrations on soft nav
+      }
+    }
+  }
+
+  function boot() {
+    initAppearance();
+    initSidebarTabs();
+    initTocScrollSpy();
+    initCollapsibles();
+    initUnifiedSearch();
+    initShortcuts();
+    initWebMCP();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
+  }
+})();

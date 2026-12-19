@@ -1,0 +1,126 @@
+/*
+ * Native Overflow-Safe Sticky Table Headers (T42763 solution)
+ *
+ * Works across:
+ *   - MediaWiki Vector 2022 (.wikitable.sticky-header, .wikitable.mw-sticky-header)
+ *   - Global wiki setting (html[data-sticky-tables="on"] .wikitable:not(.no-sticky-header))
+ *   - Antora 3 AsciiDoc tables (.doc table.tableblock.sticky-header)
+ *
+ * Fixes the classic CSS pitfalls:
+ *   1. border-collapse: collapse drops cell borders on sticky <th> -> painted with inset box-shadow.
+ *   2. Multi-row <thead> headers -> stacked using --mw-sticky-row-offset computed by sticky-tables.js.
+ *   3. Persistent site topbars -> honors --mw-sticky-header-offset / --hybrid-sticky-top.
+ *   4. Overflowing wide tables -> wrapper uses overflow-x: clip normally; when horizontally
+ *      overflowing, sticky-tables.js activates a synchronized floating header overlay so
+ *      headers stay pinned to the viewport vertically AND track horizontal scrollLeft.
+ */
+
+@media screen {
+  /* Ensure sticky ancestors use clip (not hidden/auto) when not horizontally overflowing */
+  .mw-table-wrap {
+    max-width: 100%;
+    overflow-x: clip;
+    position: relative;
+  }
+
+  .mw-table-wrap.is-overflowing {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .mw-parser-output table.wikitable.sticky-header > thead > tr > th,
+  .mw-parser-output table.wikitable.mw-sticky-header > thead > tr > th,
+  html[data-sticky-tables="on"] .mw-parser-output table.wikitable:not(.no-sticky-header) > thead > tr > th,
+  .doc table.tableblock.sticky-header > thead > tr > th,
+  .doc table.tableblock[data-sticky-header="true"] > thead > tr > th,
+  table.mw-sticky-active > thead > tr > th {
+    position: -webkit-sticky;
+    position: sticky;
+    top: calc(var(--mw-sticky-header-offset, var(--hybrid-sticky-top, 3.25rem)) + var(--mw-sticky-row-offset, 0px));
+    z-index: 12;
+    background-color: var(--background-color-neutral, var(--cs-canvas, #eaecf0));
+    color: var(--color-emphasized, var(--cs-ink, #141820));
+    /* Inset box-shadow preserves crisp borders even under border-collapse: collapse */
+    box-shadow:
+      inset 0 1px 0 var(--border-color-base, var(--cs-border, #a2a9b1)),
+      inset 0 -2px 0 var(--border-color-base, var(--cs-border, #a2a9b1)),
+      inset -1px 0 0 var(--border-color-base, var(--cs-border, #a2a9b1));
+    background-clip: padding-box;
+  }
+
+  /* Leftmost sticky header cell gets left border shadow too */
+  .mw-parser-output table.wikitable.sticky-header > thead > tr > th:first-child,
+  .mw-parser-output table.wikitable.mw-sticky-header > thead > tr > th:first-child,
+  html[data-sticky-tables="on"] .mw-parser-output table.wikitable:not(.no-sticky-header) > thead > tr > th:first-child,
+  .doc table.tableblock.sticky-header > thead > tr > th:first-child,
+  table.mw-sticky-active > thead > tr > th:first-child {
+    box-shadow:
+      inset 1px 0 0 var(--border-color-base, var(--cs-border, #a2a9b1)),
+      inset 0 1px 0 var(--border-color-base, var(--cs-border, #a2a9b1)),
+      inset 0 -2px 0 var(--border-color-base, var(--cs-border, #a2a9b1)),
+      inset -1px 0 0 var(--border-color-base, var(--cs-border, #a2a9b1));
+  }
+
+  /* Floating synchronized header clone for wide horizontally overflowing tables */
+  .mw-sticky-clone-bar {
+    position: fixed;
+    top: var(--mw-sticky-header-offset, var(--hybrid-sticky-top, 3.25rem));
+    z-index: 25;
+    overflow: hidden;
+    pointer-events: auto;
+    background-color: var(--background-color-neutral, #eaecf0);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.14);
+  }
+
+  .mw-sticky-clone-bar[hidden] {
+    display: none;
+  }
+
+  .mw-sticky-clone-bar > table {
+    margin: 0 !important;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+
+  /* Sortable column header affordance (compatible with MediaWiki jquery.tablesorter) */
+  table.sortable > thead > tr > th.headerSort {
+    cursor: pointer;
+    user-select: none;
+    padding-right: 1.55em !important;
+    position: sticky;
+    white-space: nowrap;
+  }
+
+  table.sortable > thead > tr > th.headerSort::after {
+    content: "⇅";
+    position: absolute;
+    right: 0.45em;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 0.78em;
+    opacity: 0.45;
+  }
+
+  table.sortable > thead > tr > th.headerSortUp::after {
+    content: "▲";
+    opacity: 1;
+    color: var(--color-progressive, var(--hybrid-accent, #127266));
+  }
+
+  table.sortable > thead > tr > th.headerSortDown::after {
+    content: "▼";
+    opacity: 1;
+    color: var(--color-progressive, var(--hybrid-accent, #127266));
+  }
+}
+
+@media print {
+  .mw-parser-output table.wikitable > thead > tr > th,
+  .doc table.tableblock > thead > tr > th {
+    position: static !important;
+    box-shadow: none !important;
+  }
+  .mw-sticky-clone-bar {
+    display: none !important;
+  }
+}
