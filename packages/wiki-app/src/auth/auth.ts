@@ -88,7 +88,7 @@ export async function resolveAuth(req: Request, db: DbAdapter, env: WikiEnv): Pr
   if (authHeader.toLowerCase().startsWith("bearer ")) {
     const token = authHeader.slice(7).trim();
     if (token) {
-      if (env.WIKI_API_TOKEN && token === env.WIKI_API_TOKEN) {
+      if (env.WIKI_API_TOKEN && token === env.WIKI_API_TOKEN.trim()) {
         return { id: null, username: "Agent-CLI", email: "", role: "admin", via: "bootstrap" };
       }
       const hash = await sha256Hex(token);

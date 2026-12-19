@@ -454,7 +454,8 @@ export class WikiRepository {
       const base = ref.coord.split("#")[0];
       const hit = antora.byCoord.get(base);
       const sec = ref.section || ref.coord.split("#")[1] || "";
-      const status = !hit ? "missing" : sec && !hit.sections[sec] ? "drifted" : "resolved";
+      const secHit = !sec || Boolean(hit?.sections[sec] || hit?.sections["_" + sec.replace(/-/g, "_")]);
+      const status = !hit ? "missing" : !secHit ? "drifted" : "resolved";
       stmts.push({
         sql: "INSERT OR REPLACE INTO wiki_antora_refs (page_id, doc_coord, section, kind, status) VALUES (?, ?, ?, ?, ?)",
         params: [pageId, base, sec, ref.kind, status],

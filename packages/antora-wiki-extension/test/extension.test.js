@@ -61,6 +61,8 @@ test("wiki macro resolves existing slugs and enforces strict missing policy", ()
     inlineMacro(name, fn) {
       if (name === "wiki") {
         fn.call({
+          named() {},
+          positionalAttributes() {},
           process(cb) { capturedInline = cb; },
           createInlinePass(_parent, html) { return html; },
         });

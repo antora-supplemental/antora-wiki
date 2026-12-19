@@ -48,6 +48,8 @@ build/
 **/.env
 **/.env.*
 !.env.example
+.local-data/
+**/.local-data/
 *.db
 *.sqlite
 *.sqlite3

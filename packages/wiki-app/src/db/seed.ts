@@ -62,12 +62,12 @@ const TEMPLATES: SeedEntry[] = [
   {
     title: "Template:Infobox",
     summary: "Seed base Infobox template",
-    content: `<noinclude>Right-floated MediaWiki-style Infobox card.</noinclude><includeonly><table class="infobox"><caption class="infobox-title">{{{title|{{{name|{{PAGENAME}}}}}}}}</caption><tbody>{{#if:{{{subtitle|}}}|<tr><td colspan="2" class="infobox-header">{{{subtitle}}}</td></tr>}}{{#if:{{{label1|}}}|<tr><th>{{{label1}}}</th><td>{{{data1|}}}</td></tr>}}{{#if:{{{label2|}}}|<tr><th>{{{label2}}}</th><td>{{{data2|}}}</td></tr>}}{{#if:{{{label3|}}}|<tr><th>{{{label3}}}</th><td>{{{data3|}}}</td></tr>}}{{#if:{{{label4|}}}|<tr><th>{{{label4}}}</th><td>{{{data4|}}}</td></tr>}}{{#if:{{{label5|}}}|<tr><th>{{{label5}}}</th><td>{{{data5|}}}</td></tr>}}{{#if:{{{label6|}}}|<tr><th>{{{label6}}}</th><td>{{{data6|}}}</td></tr>}}</tbody></table></includeonly>`,
+    content: `<noinclude>Right-floated MediaWiki-style Infobox card.</noinclude><includeonly><table class="infobox"><caption class="infobox-title">{{{title|{{{name|}}}}}}</caption><tbody>{{#if:{{{subtitle|}}}|<tr><td colspan="2" class="infobox-header">{{{subtitle}}}</td></tr>}}{{#if:{{{label1|}}}|<tr><th>{{{label1}}}</th><td>{{{data1|}}}</td></tr>}}{{#if:{{{label2|}}}|<tr><th>{{{label2}}}</th><td>{{{data2|}}}</td></tr>}}{{#if:{{{label3|}}}|<tr><th>{{{label3}}}</th><td>{{{data3|}}}</td></tr>}}{{#if:{{{label4|}}}|<tr><th>{{{label4}}}</th><td>{{{data4|}}}</td></tr>}}{{#if:{{{label5|}}}|<tr><th>{{{label5}}}</th><td>{{{data5|}}}</td></tr>}}{{#if:{{{label6|}}}|<tr><th>{{{label6}}}</th><td>{{{data6|}}}</td></tr>}}</tbody></table></includeonly>`,
   },
   {
     title: "Template:Infobox_software",
     summary: "Seed Infobox software template",
-    content: `<noinclude>Wikipedia-style software project infobox.</noinclude><includeonly><table class="infobox"><caption class="infobox-title">{{{name|{{PAGENAME}}}}}</caption><tbody>{{#if:{{{developer|}}}|<tr><th>Developer</th><td>{{{developer}}}</td></tr>}}{{#if:{{{version|}}}|<tr><th>Latest release</th><td>{{{version}}}</td></tr>}}{{#if:{{{runtime|}}}|<tr><th>Runtime</th><td>{{{runtime}}}</td></tr>}}{{#if:{{{storage|}}}|<tr><th>Storage</th><td>{{{storage}}}</td></tr>}}{{#if:{{{license|}}}|<tr><th>License</th><td>{{{license}}}</td></tr>}}{{#if:{{{repo|}}}|<tr><th>Repository</th><td>{{{repo}}}</td></tr>}}{{#if:{{{website|}}}|<tr><th>Website</th><td>{{{website}}}</td></tr>}}</tbody></table></includeonly>`,
+    content: `<noinclude>Wikipedia-style software project infobox.</noinclude><includeonly><table class="infobox"><caption class="infobox-title">{{{name|}}}</caption><tbody>{{#if:{{{developer|}}}|<tr><th>Developer</th><td>{{{developer}}}</td></tr>}}{{#if:{{{version|}}}|<tr><th>Latest release</th><td>{{{version}}}</td></tr>}}{{#if:{{{runtime|}}}|<tr><th>Runtime</th><td>{{{runtime}}}</td></tr>}}{{#if:{{{storage|}}}|<tr><th>Storage</th><td>{{{storage}}}</td></tr>}}{{#if:{{{license|}}}|<tr><th>License</th><td>{{{license}}}</td></tr>}}{{#if:{{{repo|}}}|<tr><th>Repository</th><td>{{{repo}}}</td></tr>}}{{#if:{{{website|}}}|<tr><th>Website</th><td>{{{website}}}</td></tr>}}</tbody></table></includeonly>`,
   },
   {
     title: "Template:Infobox_extension",
@@ -127,12 +127,12 @@ const TEMPLATES: SeedEntry[] = [
   {
     title: "Template:Collapse_top",
     summary: "Seed collapsible block start template",
-    content: `<noinclude>Starts a collapsible MediaWiki section. Close with {{Collapse_bottom}}.</noinclude><includeonly><div class="mw-collapsible"><div class="mw-collapsible-header" data-mw-collapse-toggle="1"><span>{{{1|Details}}}</span><button type="button" class="mw-collapsible-toggle">[hide]</button></div><div class="mw-collapsible-content"></includeonly>`,
+    content: `<noinclude>Starts a collapsible MediaWiki section. Close with {{Collapse_bottom}}.</noinclude><includeonly><div class="mw-collapsible"><div class="mw-collapsible-header" data-mw-collapse-toggle="1"><span>{{{1|Details}}}</span><button type="button" class="mw-collapsible-toggle">[hide]</button></div><div class="mw-collapsible-content">\n</includeonly>`,
   },
   {
     title: "Template:Collapse_bottom",
     summary: "Seed collapsible block end template",
-    content: `<noinclude>Ends a collapsible MediaWiki section.</noinclude><includeonly></div></div></includeonly>`,
+    content: `<noinclude>Ends a collapsible MediaWiki section.</noinclude><includeonly>\n</div></div></includeonly>`,
   },
   {
     title: "Template:Sticky_header",
@@ -233,8 +233,7 @@ const PAGES: SeedEntry[] = [
   {
     title: "Main_Page",
     summary: "Seed Hybrid Antora + MediaWiki portal main page",
-    content: `__NOTOC__
-{{Infobox_software
+    content: `{{Infobox_software
 |name=Antora Supplemental Wiki
 |developer=Ryan Johnson / antora-supplemental
 |version=0.1.0
@@ -631,6 +630,21 @@ export async function seedWikiDatabase(repo: WikiRepository): Promise<{ seededTe
         skipReRenderDependents: true,
       });
       seededPages++;
+    }
+  }
+
+  // Only run second link-resolution pass when fresh pages were seeded (keeps /admin/seed idempotent)
+  if (seededPages > 0 || seededTemplates > 0) {
+    for (const page of PAGES) {
+      await repo.savePage({
+        title: page.title,
+        content: page.content,
+        contentModel: page.contentModel ?? "wikitext",
+        summary: "Seed link resolution pass",
+        authorName: "System",
+        sourceKind: "seed",
+        skipReRenderDependents: true,
+      });
     }
   }
 

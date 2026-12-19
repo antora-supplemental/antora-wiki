@@ -3,7 +3,7 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-const { createWikiMacrosExtension, normalizeSlug } = require("./asciidoc-wiki-macros.js");
+const { setSharedBridgeState, normalizeSlug } = require("./asciidoc-wiki-macros.js");
 
 function extractArticleParts(fullHtml) {
   const articleMatch = fullHtml.match(/<article[^>]*class="[^"]*doc[^"]*"[^>]*>([\s\S]*?)<\/article>/i);
@@ -20,6 +20,9 @@ function extractArticleParts(fullHtml) {
     const sectionBody = m[4].replace(/<\/div>\s*$/i, "").trim();
     headings.push({ id, text: headingText, level });
     sections[id] = `<h${level} id="${id}">${m[3]}</h${level}>\n${sectionBody}`;
+    // Also expose normalized slug alias (strips leading Asciidoctor `_` and converts `_` -> `-`)
+    const norm = id.replace(/^_+/, "").replace(/_/g, "-");
+    if (norm && !sections[norm]) sections[norm] = sections[id];
   }
 
   // Also grab Antora sect1 containers for richer section transclusion
@@ -27,6 +30,8 @@ function extractArticleParts(fullHtml) {
   while ((m = sect1Re.exec(body)) !== null) {
     const id = m[1];
     sections[id] = m[3].trim();
+    const norm = id.replace(/^_+/, "").replace(/_/g, "-");
+    if (norm) sections[norm] = m[3].trim();
   }
 
   const plainText = body.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -75,11 +80,15 @@ function register(context, { config = {} } = {}) {
       }
     }
 
-    // 2. Register Asciidoctor macros directly into playbook
-    const macroExt = createWikiMacrosExtension({ wikiUrl, slugMap, missingTargetPolicy, logger });
-    const extensions = playbook.asciidoc?.extensions || [];
+    // Register Asciidoctor macros via string module path (Antora 3 canonical API)
+    setSharedBridgeState({ wikiUrl, slugMap, missingTargetPolicy, logger });
+    const macroModulePath = require.resolve("./asciidoc-wiki-macros.js");
     playbook.asciidoc = playbook.asciidoc || {};
-    playbook.asciidoc.extensions = [...extensions, macroExt];
+    const existing = playbook.asciidoc.extensions || [];
+    if (!existing.includes(macroModulePath)) {
+      playbook.asciidoc.extensions = [...existing, macroModulePath];
+    }
+    logger.info(`[wiki-bridge] Ready (${slugMap.size} wiki slugs indexed for ${wikiUrl}).`);
   });
 
   context.on("uiLoaded", ({ uiCatalog }) => {

@@ -147,8 +147,14 @@
     });
   }
 
+  function decodeHtml(s) {
+    const t = document.createElement("textarea");
+    t.innerHTML = String(s || "");
+    return t.value;
+  }
+
   function escapeHtml(s) {
-    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    return decodeHtml(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
   function initUnifiedSearch() {
@@ -172,8 +178,8 @@
         const res = await fetch("/api/v1/search?q=" + encodeURIComponent(q) + "&limit=8");
         if (!res.ok) return;
         const data = await res.json();
-        const wikiHits = data.wiki || [];
-        const docsHits = data.docs || [];
+        const wikiHits = (data.wiki || []).slice(0, 4);
+        const docsHits = (data.docs || []).slice(0, 4);
         if (!wikiHits.length && !docsHits.length) {
           dd.innerHTML = `<div class="hybrid-search-empty">No matches for <strong>${escapeHtml(q)}</strong>. <a href="/wiki/${encodeURIComponent(q.replace(/ /g, "_"))}?action=edit">Create page &rarr;</a></div>`;
           dd.hidden = false;

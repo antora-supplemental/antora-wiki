@@ -27,6 +27,17 @@ const ALLOWED_STYLE_PROPS = new Set([
   "list-style-type", "box-sizing", "vertical-align",
 ]);
 
+export function decodeCommonEntities(input: string): string {
+  return String(input)
+    .replace(/&amp;/g, "&")
+    .replace(/&middot;/g, "·")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&#8217;/g, "’");
+}
+
 export function escapeHtml(input: string): string {
   return String(input)
     .replace(/&/g, "&amp;")

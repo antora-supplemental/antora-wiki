@@ -2,6 +2,7 @@
 
 Instead of embedding live editing state directly inside Antora 3's batch build pipeline, both systems exchange compact versioned contracts at their natural mutation boundary.
 
+[#two-turn-contract]
 == Two-Turn Contract
 
 The **Antora build-time turn** emits an immutable `_/wiki-bridge/manifest.json` containing every published page's coordinate (`version@component:module:page`), heading outline, rendered HTML body, and addressable section fragments.
@@ -12,4 +13,4 @@ The **Wiki live-write turn** validates outbound `[[docs:...]]` links and `{{#ant
 * Live wiki reads and mutations hit Cloudflare D1 (SQLite + FTS5) in sub-20ms.
 * Git acts strictly as scheduled daily or weekly backup storage.
 
-See the live transclusion demo on wiki:DevCentr:Antora_Hybrid_Architecture[DevCentr:Antora Hybrid Architecture].
+See the live transclusion demo on wiki:Project:Antora_Hybrid_Architecture[Project:Antora Hybrid Architecture].

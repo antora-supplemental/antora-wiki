@@ -1,6 +1,6 @@
 import { renderCodeBlock } from "./highlighter.js";
 import { makeHeadingId, parseTitle, slugToHref } from "./namespaces.js";
-import { escapeHtml, sanitizeHtml, sanitizeTemplateStyles, sanitizeUrl } from "./sanitizer.js";
+import { decodeCommonEntities, escapeHtml, sanitizeHtml, sanitizeTemplateStyles, sanitizeUrl } from "./sanitizer.js";
 import { parseWikiTable } from "./tables.js";
 import { createExpandTracker, expandTemplates } from "./templates.js";
 import type { RenderContext, RenderResult, TocEntry } from "./types.js";
@@ -148,7 +148,7 @@ export function parseWikitext(rawSource: string, ctx: RenderContext): RenderResu
         label !== undefined
           ? label === ""
             ? parsed.title.replace(/\s*\([^)]+\)\s*$/, "")
-            : label
+            : decodeCommonEntities(label)
           : isEscapedCat
             ? `Category:${parsed.title}`
             : parsed.fullTitle;
@@ -157,7 +157,8 @@ export function parseWikitext(rawSource: string, ctx: RenderContext): RenderResu
       if (parsed.slug === currentParsed.slug && !parsed.fragment) {
         return `<a class="mw-selflink">${escapeHtml(display + trail)}</a>`;
       }
-      const exists = ctx.pageExists ? ctx.pageExists(parsed.slug) : true;
+      const isVirtual = parsed.namespace === -1 || parsed.namespace === 14;
+      const exists = isVirtual || (ctx.pageExists ? ctx.pageExists(parsed.slug) : true);
       const cls = exists ? "" : ' class="new" title="' + escapeHtml(parsed.fullTitle) + ' (page does not exist)"';
       return `<a href="${slugToHref(targetTrim)}"${cls}>${escapeHtml(display + trail)}</a>`;
     });
@@ -166,7 +167,7 @@ export function parseWikitext(rawSource: string, ctx: RenderContext): RenderResu
     s = s.replace(/\[(https?:\/\/[^\s\]]+)(?:\s+([^\]]+))?\]/g, (_m, url: string, label: string | undefined) => {
       const safe = sanitizeUrl(url);
       if (!safe) return "";
-      return `<a class="external" href="${escapeHtml(safe)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label || safe)}</a>`;
+      return `<a class="external" href="${escapeHtml(safe)}" target="_blank" rel="noopener noreferrer">${escapeHtml(decodeCommonEntities(label || safe))}</a>`;
     });
 
     // Bold / Italic wiki quotes
@@ -230,7 +231,7 @@ export function parseWikitext(rawSource: string, ctx: RenderContext): RenderResu
     const hMatch = trimmed.match(/^(={1,6})\s*(.+?)\s*\1\s*$/);
     if (hMatch) {
       const level = hMatch[1].length;
-      const headingText = hMatch[2].replace(/'''?/g, "").trim();
+      const headingText = decodeCommonEntities(hMatch[2].replace(/'''?/g, "").trim());
       const id = makeHeadingId(headingText, headingSeen);
       sectionIdx++;
       levelCounters[level - 1]++;
@@ -279,7 +280,17 @@ export function parseWikitext(rawSource: string, ctx: RenderContext): RenderResu
       continue;
     }
 
-    // Raw HTML block element pass-through (sanitized)
+    // Raw HTML block element pass-through (sanitized) — skip open collapsible wrapper so inner wikitext parses
+    if (/^<div class="mw-collapsible">/i.test(trimmed)) {
+      blocks.push(trimmed);
+      i++;
+      continue;
+    }
+    if (/^<\/div><\/div>$/i.test(trimmed)) {
+      blocks.push(trimmed);
+      i++;
+      continue;
+    }
     if (/^<(?:div|table|section|details|blockquote|figure|ul|ol|dl|h[1-6]|hr|pre)\b/i.test(trimmed)) {
       const htmlLines: string[] = [line];
       i++;
@@ -287,7 +298,12 @@ export function parseWikitext(rawSource: string, ctx: RenderContext): RenderResu
         htmlLines.push(lines[i]);
         i++;
       }
-      blocks.push(sanitizeHtml(htmlLines.join("\n").replace(/\[\[[^\]]+\]\]/g, (m) => renderInline(m))));
+      const joined = htmlLines
+        .join("\n")
+        .replace(/\[\[[^\]]+\]\]/g, (m) => renderInline(m))
+        .replace(/\[(https?:\/\/[^\s\]]+)(?:\s+([^\]]+))?\]/g, (m) => renderInline(m))
+        .replace(/<references\s*\/?>/gi, "\u0000REFLIST\u0000");
+      blocks.push(sanitizeHtml(joined));
       continue;
     }
 
@@ -315,7 +331,9 @@ export function parseWikitext(rawSource: string, ctx: RenderContext): RenderResu
       .join("");
     return `<ol class="references">${items}</ol>`;
   };
-  if (/<references\s*\/?>/i.test(html)) {
+  if (html.includes("\u0000REFLIST\u0000")) {
+    html = html.replace(/\u0000REFLIST\u0000/g, renderRefsList());
+  } else if (/<references\s*\/?>/i.test(html)) {
     html = html.replace(/<references\s*\/?>/gi, renderRefsList());
   } else if (refs.length > 0) {
     html += `\n<div class="mw-heading mw-heading2"><h2 id="References">References</h2></div>\n${renderRefsList()}`;

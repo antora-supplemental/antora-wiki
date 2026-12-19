@@ -251,14 +251,21 @@ function renderAsciiDoc(raw: string, ctx: RenderContext): RenderResult {
   const inline = (t: string) => {
     let s = t.replace(/\{([a-zA-Z0-9_-]+)\}/g, (m, k) => attrs.get(k) ?? m);
     s = escapeHtml(s);
+    // Protect inline code spans before macro expansion
+    const codeSpans: string[] = [];
+    s = s.replace(/`([^`]+)`/g, (_m, c: string) => {
+      const idx = codeSpans.length;
+      codeSpans.push(`<code>${c}</code>`);
+      return `\u0000CS${idx}\u0000`;
+    });
     // xref:coord[label]
-    s = s.replace(/xref:([^\[]+)\[([^\]]*)\]/g, (_m, coord: string, label: string) => {
+    s = s.replace(/xref:([^\s\[]+)\[([^\]]*)\]/g, (_m, coord: string, label: string) => {
       antoraRefs.push({ coord, kind: "link" });
       const r = ctx.resolveAntoraDoc ? ctx.resolveAntoraDoc(coord) : null;
       return `<a class="mw-antora-link" href="${escapeHtml(r?.url || ctx.docsBaseUrl || "#")}" target="_blank" rel="noopener"><span class="mw-antora-badge">Docs</span>${escapeHtml(label || r?.title || coord)}</a>`;
     });
     // wiki:Page[label]
-    s = s.replace(/wiki:([^\[]+)\[([^\]]*)\]/g, (_m, target: string, label: string) => {
+    s = s.replace(/wiki:([^\s\[]+)\[([^\]]*)\]/g, (_m, target: string, label: string) => {
       const p = parseTitle(target);
       links.add(p.slug);
       return `<a href="${slugToHref(target)}">${escapeHtml(label || p.fullTitle)}</a>`;
@@ -268,9 +275,9 @@ function renderAsciiDoc(raw: string, ctx: RenderContext): RenderResult {
       const safe = sanitizeUrl(url);
       return safe ? `<a class="external" href="${escapeHtml(safe)}" target="_blank" rel="noopener">${label || safe}</a>` : label;
     });
-    s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
     s = s.replace(/\*([^*]+)\*/g, "<strong>$1</strong>");
     s = s.replace(/_([^_]+)_/g, "<em>$1</em>");
+    s = s.replace(/\u0000CS(\d+)\u0000/g, (_m, idx) => codeSpans[Number(idx)] ?? "");
     return sanitizeHtml(s);
   };
 

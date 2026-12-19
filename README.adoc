@@ -1,0 +1,82 @@
+= Antora Supplemental Hybrid Wiki
+:toc: macro
+
+*Live production instance:* https://wiki.antora-supplemental.org
+
+A MediaWiki Vector 2022–inspired living reference wiki tightly coupled to **Antora 3** and `@antora-supplemental/facto-stack`. Normative, versioned specs stay deterministic inside Git-backed Antora 3 builds, while fast-moving reference tables, templates, architecture notes, and agent-edited catalogs live in fast SQLite/D1 storage with **scheduled daily or weekly Git backups**.
+
+image::preview.png["Antora Supplemental Hybrid Wiki overview showing Vector 2022 layout inside the shared DevCentr hybrid container"]
+
+toc::[]
+
+== Key Features
+
+* **Two-Turn Antora 3 Hybrid Bridge (`@antora-supplemental/wiki-bridge`):**
+  * Resolves `wiki:Page_Title[Label]` inline macros and `wiki-callout::Page_Title[...]` block macros against live `/api/v1/slugs`.
+  * Emits immutable `_/wiki-bridge/manifest.json` + addressable HTML section fragments (`_/wiki-bridge/fragments/*.json`).
+  * Powers `[[docs:coord]]` cross-links, `{{#antora:coord|section=...}}` live transclusion, unified FTS5 search across Wiki + Docs, and drift monitoring in `Special:AntoraBridge`.
+* **Near-Exact MediaWiki Vector 2022 + Shared Modern Hybrid Container:**
+  * Grounded in upstream `wikimedia/mediawiki` and `wikimedia/mediawiki-skins-Vector` open-source LESS/Codex tokens.
+  * Inherits DevCentr / Valentus 4 `--cs-*` / `--valentus-*` color tokens (`#127266` light / `#2dd4bf` dark) with self-hosted Fontsource fonts (`Source Sans 3`, `Plus Jakarta Sans`, `Newsreader`, `IBM Plex Mono`).
+* **Native Overflow-Safe Sticky Table Headers (T42763):**
+  * Works on single-row, multi-row `colspan`/`rowspan`, sortable, and wide horizontally-scrolling tables with inset `box-shadow` border preservation and print-safe resets.
+  * Includes real `git apply --check`-verified upstream MediaWiki patches in `upstream-mediawiki-patch/`.
+* **Broad MediaWiki Formatting & Multi-Format Content Models:**
+  * Namespaces (`Main`, `Talk`, `Project`, `Template`, `Category`, `Reference`, `Guide`, `Docs`, `File`, `Special`), recursive templates with `<noinclude>` / `<includeonly>` / `<onlyinclude>`, parser functions (`#if`, `#ifeq`, `#ifexist`, `#switch`, safe `#expr`, `#len`, `#sub`, `#replace`, `#explode`, `#time`, `#antora`), magic words, redlinks, backlinks, `<ref>` / `{{Reflist}}`, collapsible blocks, section editing, LCS inline word diffs, and **29 seeded Wikipedia/MediaWiki templates**.
+  * Author pages in **Wikitext**, **Markdown**, **AsciiDoc**, **JSON** (with TemplateData table preview), **CSS**, or plain text.
+* **Fast Non-Git Runtime Storage + Scheduled Git Backup:**
+  * Primary storage: **Cloudflare D1 (SQLite + FTS5)** in production, **Node 24 `node:sqlite`** locally, and **libSQL/Turso** adapter in `packages/wiki-app/deploy/netlify/`.
+  * Configure **Off / Daily / Weekly** atomic GitHub Git Data API backups right in `Special:Settings` (plus manual "Run Git backup now" and JSON archive download).
+* **Agent & CLI Ready:**
+  * REST API (`/api/v1/*`, OpenAPI 3.1 at `/api/v1/openapi.json`), MediaWiki Action API (`/w/api.php`), mandatory WebMCP (`document.modelContext`) tools, and the `antora-wiki` CLI (`packages/wiki-cli`).
+
+== Packages
+
+[cols="2,1,3",options="header"]
+|===
+| Package | Path | Role
+| `@antora-supplemental/hybrid-shell` | `packages/shared-shell` | Shared hybrid container, Vector 2022 CSS, sticky table headers CSS/JS, WebMCP shell runtime
+| `@antora-supplemental/wikitext-engine` | `packages/wikitext` | Edge-compatible Wikitext, templates, parser functions, Markdown, AsciiDoc, JSON, sanitizer, diff
+| `@antora-supplemental/wiki-app` | `packages/wiki-app` | Hono SSR app, Cloudflare Workers + D1, Node 24 server, Netlify/Turso adapter, Git backup engine
+| `@antora-supplemental/wiki-bridge` | `packages/antora-wiki-extension` | Antora 3 extension (`wiki:` macros, manifest export, hybrid shell injection, publish sync)
+| `@antora-supplemental/wiki-cli` | `packages/wiki-cli` | Remote CLI (`get`, `edit`, `move`, `delete`, `history`, `search`, `antora-sync`, `backup`, `settings`)
+|===
+
+== Wiring `@antora-supplemental/wiki-bridge` into Antora 3
+
+[source,yaml]
+----
+antora:
+  extensions:
+    - require: '@antora-supplemental/facto-stack'
+      profile: hub
+    - require: '@antora-supplemental/wiki-bridge'
+      wikiUrl: https://wiki.antora-supplemental.org
+      missingTargetPolicy: loose
+      injectHybridShell: true
+      syncOnPublish: true
+----
+
+Set `ANTORA_WIKI_TOKEN` in CI to enable automatic manifest push on `sitePublished`.
+
+== Quick Start (Local Development)
+
+[source,bash]
+----
+pnpm install
+pnpm build
+pnpm test
+pnpm demo:antora
+pnpm dev
+# Visit http://127.0.0.1:4321/wiki/Main_Page
+----
+
+== Upstream MediaWiki Sticky Table Headers Patch
+
+See `upstream-mediawiki-patch/` for:
+
+* `0001-skinning-add-native-sticky-table-headers.patch` (`wikimedia/mediawiki`)
+* `0002-vector-2022-expose-sticky-header-offset.patch` (`wikimedia/mediawiki-skins-Vector`)
+* `custom-build/Dockerfile` & `custom-build/build-patched-mediawiki.ps1`
+* `GERRIT-SUBMISSION-GUIDE.md` (ready-to-submit commit messages and Phabricator T42763 draft)
+* `verify/sticky-headers-harness.html`

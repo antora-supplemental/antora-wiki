@@ -153,11 +153,11 @@ export function renderEditorBody(opts: {
         const k = btn.dataset.insert;
         if (k === 'bold') insertText("'''", "'''", 'bold text');
         else if (k === 'italic') insertText("''", "''", 'italic text');
-        else if (k === 'h2') insertText('\n== ', ' ==\n', 'Section heading');
-        else if (k === 'h3') insertText('\n=== ', ' ===\n', 'Subsection');
+        else if (k === 'h2') insertText('\\n== ', ' ==\\n', 'Section heading');
+        else if (k === 'h3') insertText('\\n=== ', ' ===\\n', 'Subsection');
         else if (k === 'link') insertText('[[', ']]', 'Page_Title|Display text');
         else if (k === 'docs-link') insertText('[[docs:', ']]', '1.0@wiki-demo:ROOT:index.adoc|Docs');
-        else if (k === 'code') insertText('<syntaxhighlight lang="typescript">\n', '\n</syntaxhighlight>', '// code');
+        else if (k === 'code') insertText('<syntaxhighlight lang="typescript">\\n', '\\n</syntaxhighlight>', '// code');
         else if (k === 'ref') insertText('<ref>', '</ref>', 'Citation source');
         else if (k === 'sig') insertText('~~~~', '', '');
       });
@@ -188,11 +188,11 @@ export function renderEditorBody(opts: {
             const classes = ['wikitable'];
             if (document.getElementById('tbl-sort').checked) classes.push('sortable');
             if (document.getElementById('tbl-sticky').checked) classes.push('sticky-header');
-            let wt = '\n{| class="' + classes.join(' ') + '"\n|+ Table caption\n! ' + Array.from({length: cols}, (_, i) => 'Header ' + (i+1)).join(' !! ') + '\n';
+            let wt = '\\n{| class="' + classes.join(' ') + '"\\n|+ Table caption\\n! ' + Array.from({length: cols}, (_, i) => 'Header ' + (i+1)).join(' !! ') + '\\n';
             for (let r = 0; r < rows; r++) {
-              wt += '|-\n| ' + Array.from({length: cols}, (_, c) => 'Row ' + (r+1) + ' Col ' + (c+1)).join(' || ') + '\n';
+              wt += '|-\\n| ' + Array.from({length: cols}, (_, c) => 'Row ' + (r+1) + ' Col ' + (c+1)).join(' || ') + '\\n';
             }
-            wt += '|}\n';
+            wt += '|}\\n';
             insertText(wt, '', '');
             closeModal();
           };

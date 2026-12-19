@@ -380,14 +380,64 @@ html.skin-theme-clientpref-night .hybrid-brand-mark {
   color: #ffffff;
 }
 
+html.dark-theme .hybrid-btn,
+html.skin-theme-clientpref-night .hybrid-btn {
+  color: #f1f5f9;
+  background: #1e293b;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+html.dark-theme .hybrid-btn:hover,
+html.skin-theme-clientpref-night .hybrid-btn:hover {
+  background: #273449;
+  color: #ffffff;
+}
+
 html.dark-theme .hybrid-btn-primary,
 html.skin-theme-clientpref-night .hybrid-btn-primary {
-  color: #06211e;
+  background: #2dd4bf;
+  border-color: #2dd4bf;
+  color: #05201c !important;
+  font-weight: 700;
 }
 
 html.dark-theme .hybrid-btn-primary:hover,
 html.skin-theme-clientpref-night .hybrid-btn-primary:hover {
-  color: #041513;
+  background: #5eead4;
+  border-color: #5eead4;
+  color: #041513 !important;
+}
+
+html.dark-theme .hybrid-icon-btn,
+html.skin-theme-clientpref-night .hybrid-icon-btn {
+  color: #e2e8f0 !important;
+  stroke: #e2e8f0;
+}
+
+html.dark-theme .hybrid-icon-btn svg,
+html.skin-theme-clientpref-night .hybrid-icon-btn svg {
+  stroke: #e2e8f0;
+  color: #e2e8f0;
+}
+
+html.dark-theme .hybrid-icon-btn:hover,
+html.skin-theme-clientpref-night .hybrid-icon-btn:hover {
+  background: #1e293b;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+html.dark-theme .hybrid-switcher-link.is-active,
+html.skin-theme-clientpref-night .hybrid-switcher-link.is-active {
+  background: #1f2d3d;
+  color: #5eead4;
+}
+
+html.dark-theme .hybrid-kbd,
+html.skin-theme-clientpref-night .hybrid-kbd {
+  background: #1e293b;
+  color: #cbd5e1;
+  border-color: rgba(255, 255, 255, 0.18);
 }
 
 .hybrid-icon-btn {

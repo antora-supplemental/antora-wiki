@@ -115,7 +115,7 @@ function expandParams(text: string, params: Map<string, string>): string {
     if (text.startsWith("{{{", i)) {
       let depth = 1;
       let j = i + 3;
-      while (j < text.length - 2 && depth > 0) {
+      while (j < text.length - 1 && depth > 0) {
         if (text.startsWith("{{{", j)) {
           depth++;
           j += 3;
@@ -123,6 +123,14 @@ function expandParams(text: string, params: Map<string, string>): string {
           depth--;
           if (depth === 0) break;
           j += 3;
+        } else if (text.startsWith("{{", j)) {
+          let b = 1;
+          j += 2;
+          while (j < text.length - 1 && b > 0) {
+            if (text.startsWith("{{", j)) { b++; j += 2; }
+            else if (text.startsWith("}}", j)) { b--; j += 2; }
+            else j++;
+          }
         } else {
           j++;
         }

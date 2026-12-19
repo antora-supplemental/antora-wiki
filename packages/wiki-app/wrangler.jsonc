@@ -6,6 +6,9 @@
   "compatibility_flags": ["nodejs_compat"],
   "account_id": "1b6eebdcb1b4ca0746c6f1690a30ce94",
   "workers_dev": true,
+  "routes": [
+    { "pattern": "wiki.antora-supplemental.org", "custom_domain": true }
+  ],
   "assets": {
     "directory": "./public",
     "binding": "ASSETS"
@@ -14,7 +17,7 @@
     {
       "binding": "DB",
       "database_name": "antora-wiki-db",
-      "database_id": "REPLACE_WITH_D1_ID",
+      "database_id": "06210a43-2d60-4da0-8517-a1d0f3756eaa",
       "migrations_dir": "migrations"
     }
   ],
@@ -23,6 +26,7 @@
   },
   "vars": {
     "WIKI_SITE_NAME": "Antora Supplemental Wiki",
+    "WIKI_PUBLIC_URL": "https://wiki.antora-supplemental.org",
     "HYBRID_DOCS_URL": "https://docs.antora-supplemental.org"
   },
   "observability": {
