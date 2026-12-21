@@ -1,0 +1,23 @@
+{
+  "providerId": "devcentr.org",
+  "providerName": "DevCentr Antora Wiki",
+  "serviceId": "antora-wiki",
+  "serviceName": "Org Hybrid Wiki Subdomain",
+  "version": 1,
+  "syncBlock": false,
+  "syncPubKeyDomain": "devcentr.org",
+  "records": [
+    {
+      "type": "CNAME",
+      "host": "%host%",
+      "pointsTo": "%target%",
+      "ttl": 1800
+    },
+    {
+      "type": "TXT",
+      "host": "_wiki-verify.%host%",
+      "data": "%verify_token%",
+      "ttl": 1800
+    }
+  ]
+}

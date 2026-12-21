@@ -17,6 +17,10 @@ const dbPath = process.env.WIKI_DB_PATH || join(dataDir, "antora-wiki.sqlite");
 const { adapter } = createNodeSqliteAdapter(dbPath);
 const schemaSql = readFileSync(join(appRoot, "migrations/0001_initial.sql"), "utf8");
 await adapter.execSchema(schemaSql);
+const multiTenantSqlPath = join(appRoot, "migrations/0002_multi_tenant.sql");
+if (existsSync(multiTenantSqlPath)) {
+  await adapter.execSchema(readFileSync(multiTenantSqlPath, "utf8"));
+}
 
 const repo = new WikiRepository(adapter);
 const seeded = await seedWikiDatabase(repo);

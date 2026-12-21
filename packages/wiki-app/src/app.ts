@@ -26,7 +26,10 @@ import { WikiRepository, type AntoraManifestInput } from "./db/repository.js";
 import { seedWikiDatabase } from "./db/seed.js";
 import type { WikiEnv } from "./env.js";
 import { buildBackupSnapshot, runGitHubBackup } from "./services/git-backup.js";
+import { fetchAndCompileDesignSystem } from "./services/design-system.js";
+import { buildOnboardingPlan, discoverDomainConnect } from "./services/domain-connect.js";
 import { loadMediaFile, storeMediaFile } from "./services/storage.js";
+import { resolveTenantFromRequest, TenantRepository } from "./services/tenant.js";
 import { renderArticleBody, renderMissingPage } from "./views/article.js";
 import { renderEditorBody } from "./views/editor.js";
 import { renderDiffBody, renderHistoryBody } from "./views/history.js";
@@ -68,15 +71,18 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter) {
       breadcrumbs?: Array<{ name: string; url: string }>;
     }
   ) => {
-    const [settings, treePages, auth] = await Promise.all([
+    const db = getDb(c.env);
+    const tenantRepo = new TenantRepository(db);
+    const [settings, treePages, auth, resolvedTenant] = await Promise.all([
       repo.getSettings(),
       repo.getAllPages({ limit: 200 }),
-      resolveAuth(c.req.raw, getDb(c.env), c.env),
+      resolveAuth(c.req.raw, db, c.env),
+      resolveTenantFromRequest(c.req.raw, tenantRepo).catch(() => null),
     ]);
     return renderLayout({
       title: opts.title,
-      siteName: c.env.WIKI_SITE_NAME || settings.site_name,
-      docsBaseUrl: c.env.HYBRID_DOCS_URL || settings.docs_base_url,
+      siteName: c.env.WIKI_SITE_NAME || resolvedTenant?.tenant.display_name || settings.site_name,
+      docsBaseUrl: resolvedTenant?.tenant.docs_url || c.env.HYBRID_DOCS_URL || settings.docs_base_url,
       publicUrl: getPublicUrl(c),
       canonicalPath: opts.canonicalPath,
       stickyTablesDefault: settings.sticky_tables_default !== "off",
@@ -85,6 +91,7 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter) {
       treePages,
       currentSlug: opts.currentSlug,
       pageStyles: opts.pageStyles,
+      tenantDesignSystemCss: resolvedTenant?.tenant.design_system_css_cache || undefined,
       description: opts.description,
       isContentPage: opts.isContentPage,
       breadcrumbs: opts.breadcrumbs,
@@ -563,6 +570,102 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter) {
     if (!isAdmin(auth)) return c.json({ error: "Admin required" }, 403);
     const repo = new WikiRepository(db);
     return c.json(await seedWikiDatabase(repo));
+  });
+
+  // --- Multi-tenant registry, Domain Connect onboarding, and design-system.kdl sync ---
+  app.get("/api/v1/tenants", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    const tenantRepo = new TenantRepository(db);
+    const tenants = await tenantRepo.listTenants(isAdmin(auth));
+    return c.json({ tenants });
+  });
+
+  app.post("/api/v1/tenants", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth)) return c.json({ error: "Admin required" }, 403);
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, any>;
+    if (!body.slug || !body.display_name) {
+      return c.json({ error: "slug and display_name are required" }, 400);
+    }
+    const tenantRepo = new TenantRepository(db);
+    try {
+      const tenant = await tenantRepo.registerTenant({
+        slug: String(body.slug),
+        display_name: String(body.display_name),
+        owner_org: body.owner_org ? String(body.owner_org) : "",
+        visibility: body.visibility === "private" ? "private" : "public",
+        routing_mode:
+          body.routing_mode === "subpath" || body.routing_mode === "path_prefix"
+            ? body.routing_mode
+            : "subdomain",
+        custom_hostname: body.custom_hostname ? String(body.custom_hostname) : null,
+        base_path: body.base_path ? String(body.base_path) : undefined,
+        docs_url: body.docs_url ? String(body.docs_url) : "",
+        design_system_url: body.design_system_url ? String(body.design_system_url) : "",
+        dns_provider: body.dns_provider ? String(body.dns_provider) : "",
+      });
+      const targetHost = new URL(getPublicUrl(c)).hostname;
+      const domain = tenant.custom_hostname || `${tenant.slug}.example.org`;
+      const discovery = body.skip_dns_discovery
+        ? { supported: false, apexDomain: domain, reason: "Discovery skipped" }
+        : await discoverDomainConnect(domain);
+      const onboarding = buildOnboardingPlan({
+        domain,
+        subdomain: domain.split(".")[0],
+        routingMode: tenant.routing_mode,
+        tenantSlug: tenant.slug,
+        basePath: tenant.base_path || undefined,
+        targetHost,
+        verifyToken: tenant.dns_verification_token,
+        discovery,
+      });
+      return c.json({ tenant, onboarding }, 201);
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
+  });
+
+  app.get("/api/v1/tenants/:slug/dns/onboarding", async (c) => {
+    const db = getDb(c.env);
+    const tenantRepo = new TenantRepository(db);
+    const tenant = await tenantRepo.getTenantBySlug(c.req.param("slug"));
+    if (!tenant) return c.json({ error: "Tenant not found" }, 404);
+    const domain = c.req.query("domain") || tenant.custom_hostname || `${tenant.slug}.example.org`;
+    const targetHost = new URL(getPublicUrl(c)).hostname;
+    const discovery = await discoverDomainConnect(domain);
+    const plan = buildOnboardingPlan({
+      domain,
+      subdomain: c.req.query("subdomain") || domain.split(".")[0] || "wiki",
+      routingMode: tenant.routing_mode,
+      tenantSlug: tenant.slug,
+      basePath: tenant.base_path || undefined,
+      targetHost,
+      verifyToken: tenant.dns_verification_token,
+      discovery,
+      redirectUri: c.req.query("redirect_uri") || undefined,
+    });
+    return c.json({ tenant: tenant.slug, plan });
+  });
+
+  app.post("/api/v1/tenants/:slug/design-system/refresh", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth)) return c.json({ error: "Admin required" }, 403);
+    const tenantRepo = new TenantRepository(db);
+    const tenant = await tenantRepo.getTenantBySlug(c.req.param("slug"));
+    if (!tenant) return c.json({ error: "Tenant not found" }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as { url?: string };
+    const dsUrl = body.url || tenant.design_system_url;
+    if (!dsUrl) return c.json({ error: "No design_system_url configured" }, 400);
+    try {
+      const { css, spec } = await fetchAndCompileDesignSystem(dsUrl);
+      await tenantRepo.updateTenantDesignSystem(tenant.slug, css);
+      return c.json({ ok: true, slug: tenant.slug, source: dsUrl, version: spec.version, cssBytes: css.length });
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
   });
 
   app.post("/api/v1/files", async (c) => {

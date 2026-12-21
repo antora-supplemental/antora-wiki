@@ -19,6 +19,7 @@ export interface LayoutOptions {
   treePages?: TreeItem[];
   currentSlug?: string;
   pageStyles?: string[];
+  tenantDesignSystemCss?: string;
   description?: string;
   schemaType?: "WebSite" | "TechArticle" | "Article";
   breadcrumbs?: Array<{ name: string; url: string }>;
@@ -121,6 +122,9 @@ export function renderLayout(opts: LayoutOptions): string {
   const customStyles = (opts.pageStyles || []).length
     ? `<style>${(opts.pageStyles || []).join("\n")}</style>`
     : "";
+  const tenantStyle = opts.tenantDesignSystemCss
+    ? `<style data-tenant-design-system>${opts.tenantDesignSystemCss}</style>`
+    : "";
 
   const authControl =
     opts.auth.via !== "none"
@@ -168,6 +172,7 @@ export function renderLayout(opts: LayoutOptions): string {
   <link rel="stylesheet" href="/assets/shell/css/mediawiki-vector2022.css" />
   <link rel="stylesheet" href="/assets/shell/css/sticky-tables.css" />
   <script type="application/ld+json">${jsonLd}</script>
+  ${tenantStyle}
   ${customStyles}
   ${opts.extraHead || ""}
 </head>
