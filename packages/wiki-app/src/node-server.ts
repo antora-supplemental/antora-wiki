@@ -25,6 +25,10 @@ const graphFedSqlPath = join(appRoot, "migrations/0003_graph_provenance_federati
 if (existsSync(graphFedSqlPath)) {
   await adapter.execSchema(readFileSync(graphFedSqlPath, "utf8"));
 }
+const openSubSqlPath = join(appRoot, "migrations/0004_open_subscriptions_and_feeds.sql");
+if (existsSync(openSubSqlPath)) {
+  await adapter.execSchema(readFileSync(openSubSqlPath, "utf8"));
+}
 
 const repo = new WikiRepository(adapter);
 const seeded = await seedWikiDatabase(repo);

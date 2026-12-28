@@ -412,20 +412,32 @@ export function renderGraphPage(opts: {
 
 export function renderFederationPage(opts: {
   descriptorUrl: string;
-  peers: Array<{ slug: string; display_name: string; base_url: string; prefix: string; status: string; page_count: number; last_synced_at: string | null }>;
-  handshakes: Array<{ id: string; direction: string; peer_name: string; peer_url: string; proposed_prefix: string; status: string; requester_note: string }>;
+  publicUrl?: string;
+  coreModelVersion?: string;
+  permissionlessCaps?: Array<{ id: string; label: string; description: string }>;
+  approvalCaps?: Array<{ id: string; label: string; description: string }>;
+  subscriptions?: Array<{ slug: string; display_name: string; base_url: string; prefix: string; show_in_footer: boolean; entry_count: number; last_cursor: number; remote_model_version: string; webhook_registered: boolean }>;
+  webhookCount?: number;
+  peers: Array<{ slug: string; display_name: string; base_url: string; prefix: string; status: string; granted_scopes?: string[]; page_count: number; last_synced_at: string | null }>;
+  handshakes: Array<{ id: string; direction: string; peer_name: string; peer_url: string; proposed_prefix: string; requested_scopes?: string[]; status: string; requester_note: string }>;
   notifications: Array<{ id: number; title: string; body: string; delivery_channel: string; delivery_status: string; created_at: string }>;
   tiers: { tier0Inbox: boolean; tier0Webhook: boolean; tier1Relay: boolean; tier1Smtp: boolean; tier2DomainMail: boolean };
   isAdmin: boolean;
 }): string {
+  const pub = (opts.publicUrl || "").replace(/\/$/, "");
+  const subRows = (opts.subscriptions || [])
+    .map(
+      (s) => `<tr><td><code>${escapeHtml(s.prefix)}:</code></td><td><strong>${escapeHtml(s.display_name)}</strong><br><a href="${escapeHtml(s.base_url)}" target="_blank" rel="noopener">${escapeHtml(s.base_url)}</a></td><td>${s.entry_count}</td><td><code>${escapeHtml(s.remote_model_version || "—")}</code> (c=${s.last_cursor})</td><td>${s.webhook_registered ? '<span class="hybrid-badge hybrid-badge-live">webhook</span>' : "poll"} ${s.show_in_footer ? '<span class="hybrid-badge hybrid-badge-neutral">footer</span>' : ""}</td></tr>`
+    )
+    .join("");
   const peerRows = opts.peers
     .map(
-      (p) => `<tr><td><code>${escapeHtml(p.prefix)}:</code></td><td><strong>${escapeHtml(p.display_name)}</strong></td><td><a href="${escapeHtml(p.base_url)}" target="_blank" rel="noopener">${escapeHtml(p.base_url)}</a></td><td><span class="hybrid-badge ${p.status === "active" ? "hybrid-badge-live" : "hybrid-badge-warn"}">${escapeHtml(p.status)}</span></td><td>${p.page_count}</td><td>${escapeHtml(p.last_synced_at?.slice(0, 16) || "never")}</td></tr>`
+      (p) => `<tr><td><code>${escapeHtml(p.prefix)}:</code></td><td><strong>${escapeHtml(p.display_name)}</strong></td><td><a href="${escapeHtml(p.base_url)}" target="_blank" rel="noopener">${escapeHtml(p.base_url)}</a></td><td>${(p.granted_scopes || ["official_partner"]).map((sc) => `<code>${escapeHtml(sc)}</code>`).join(" ")}</td><td><span class="hybrid-badge ${p.status === "active" ? "hybrid-badge-live" : "hybrid-badge-warn"}">${escapeHtml(p.status)}</span></td><td>${p.page_count}</td></tr>`
     )
     .join("");
   const hsRows = opts.handshakes
     .map(
-      (h) => `<tr><td>${escapeHtml(h.direction)}</td><td>${escapeHtml(h.peer_name)} (<code>${escapeHtml(h.peer_url)}</code>)</td><td><code>${escapeHtml(h.proposed_prefix)}:</code></td><td><span class="hybrid-badge ${h.status === "approved" ? "hybrid-badge-live" : h.status === "pending" ? "hybrid-badge-warn" : "hybrid-badge-danger"}">${escapeHtml(h.status)}</span></td><td>${escapeHtml(h.requester_note)}</td></tr>`
+      (h) => `<tr><td>${escapeHtml(h.direction)}</td><td>${escapeHtml(h.peer_name)} (<code>${escapeHtml(h.peer_url)}</code>)</td><td><code>${escapeHtml(h.proposed_prefix)}:</code></td><td>${(h.requested_scopes || ["official_partner"]).map((sc) => `<code>${escapeHtml(sc)}</code>`).join(" ")}</td><td><span class="hybrid-badge ${h.status === "approved" ? "hybrid-badge-live" : h.status === "pending" ? "hybrid-badge-warn" : "hybrid-badge-danger"}">${escapeHtml(h.status)}</span></td></tr>`
     )
     .join("");
   const nRows = opts.notifications
@@ -434,26 +446,39 @@ export function renderFederationPage(opts: {
     )
     .join("");
 
-  return `<article class="mw-body">${pageHeader("Special:Federation", "Protocol v1")}
-    <p>Mutual-approval wiki federation lets independent instances (such as <code>antora-wiki</code> and <code>mswiki</code>) share page slug manifests for maintainable interwiki links (<code>[[prefix:Page_Title]]</code>).</p>
-    <p>Local discovery descriptor: <a href="${escapeHtml(opts.descriptorUrl)}" target="_blank" rel="noopener"><code>${escapeHtml(opts.descriptorUrl)}</code></a></p>
-    <h2>Connected Peers (${opts.peers.length})</h2>
+  return `<article class="mw-body">${pageHeader("Special:Federation", "Protocol v1.1")}
+    <p>Two-layer interwiki protocol: <strong>Layer 1</strong> lets any wiki subscribe one-way to public UUID maps, Atom/RSS feeds, and challenge-verified webhooks with <strong>zero remote approval</strong>. <strong>Layer 2</strong> reserves admin-approved handshakes for trust-bearing grants like Official Partner badges, private feeds, or trusted fragment transclusion.</p>
+    <p>Descriptor: <a href="${escapeHtml(opts.descriptorUrl)}" target="_blank" rel="noopener"><code>${escapeHtml(opts.descriptorUrl)}</code></a> &middot; Core model version: <code>${escapeHtml(opts.coreModelVersion || "1.0.0")}</code></p>
+    <h2>Layer 1 — Public UUID Map &amp; Change Feeds (No Approval Required)</h2>
+    <ul>
+      <li><strong>UUID map JSON (ETag):</strong> <a href="${escapeHtml(pub)}/api/v1/federation/uuid-map"><code>/api/v1/federation/uuid-map</code></a></li>
+      <li><strong>Delta cursor API:</strong> <a href="${escapeHtml(pub)}/api/v1/federation/uuid-map/changes?since=0"><code>/api/v1/federation/uuid-map/changes?since=0</code></a></li>
+      <li><strong>Atom 1.0 UUID/model feed:</strong> <a href="${escapeHtml(pub)}/feeds/uuid-map.atom"><code>/feeds/uuid-map.atom</code></a></li>
+      <li><strong>RSS 2.0 changes feed:</strong> <a href="${escapeHtml(pub)}/feeds/changes.rss"><code>/feeds/changes.rss</code></a></li>
+      <li><strong>WebSub webhook subscribe:</strong> <code>POST /api/v1/federation/webhooks/subscribe</code> (${opts.webhookCount ?? 0} registered)</li>
+    </ul>
+    <h3>One-Way Subscriptions (${(opts.subscriptions || []).length})</h3>
     <table class="wikitable sticky-header" style="width:100%;">
-      <thead><tr><th>Prefix</th><th>Instance</th><th>Base URL</th><th>Status</th><th>Cached slugs</th><th>Last synced</th></tr></thead>
-      <tbody>${peerRows || '<tr><td colspan="6">No federated peers connected yet.</td></tr>'}</tbody>
+      <thead><tr><th>Prefix</th><th>Wiki</th><th>UUIDs</th><th>Model / Cursor</th><th>Mode</th></tr></thead>
+      <tbody>${subRows || '<tr><td colspan="5">No one-way UUID-map subscriptions yet.</td></tr>'}</tbody>
+    </table>
+    <h2>Layer 2 — Official Partnerships &amp; Trust Grants (Approval Required)</h2>
+    <table class="wikitable sticky-header" style="width:100%;">
+      <thead><tr><th>Prefix</th><th>Partner</th><th>Base URL</th><th>Granted Scopes</th><th>Status</th><th>Slugs</th></tr></thead>
+      <tbody>${peerRows || '<tr><td colspan="6">No approved partnership peers yet.</td></tr>'}</tbody>
     </table>
     <h2>Zero-DNS Admin Notification Tiers</h2>
     <ul>
       <li><strong>Tier 0 In-App Inbox:</strong> ${opts.tiers.tier0Inbox ? "Active" : "Off"} (zero DNS)</li>
-      <li><strong>Tier 0 Webhook (ntfy / Discord / Slack / Gent-Mail):</strong> ${opts.tiers.tier0Webhook ? "Configured" : "Not set (<code>ADMIN_WEBHOOK_URL</code>)"}</li>
+      <li><strong>Tier 0 Webhook:</strong> ${opts.tiers.tier0Webhook ? "Configured" : "Not set (<code>ADMIN_WEBHOOK_URL</code>)"}</li>
       <li><strong>Tier 1 Zero-DNS Email Relay / SMTP-587:</strong> ${opts.tiers.tier1Relay || opts.tiers.tier1Smtp ? "Configured" : "Not set (<code>FEDERATION_NOTIFY_RELAY_URL</code> / <code>SMTP_URL</code>)"}</li>
       <li><strong>Tier 2 Official Domain Mail:</strong> ${opts.tiers.tier2DomainMail ? "Configured" : "Not set (<code>MAIL_API_KEY</code> + <code>MAIL_FROM</code>)"}</li>
     </ul>
     ${
       opts.isAdmin
-        ? `<h2>Handshakes</h2>
+        ? `<h2>Partnership Handshakes</h2>
            <table class="wikitable sticky-header" style="width:100%;">
-             <thead><tr><th>Direction</th><th>Peer</th><th>Prefix</th><th>Status</th><th>Note</th></tr></thead>
+             <thead><tr><th>Direction</th><th>Peer</th><th>Prefix</th><th>Requested Scopes</th><th>Status</th></tr></thead>
              <tbody>${hsRows || '<tr><td colspan="5">No handshakes yet.</td></tr>'}</tbody>
            </table>
            <h2>Admin Inbox</h2>
@@ -461,7 +486,7 @@ export function renderFederationPage(opts: {
              <thead><tr><th>When</th><th>Event</th><th>Channel</th></tr></thead>
              <tbody>${nRows || '<tr><td colspan="3">Inbox is empty.</td></tr>'}</tbody>
            </table>`
-        : `<p>Sign in as an administrator at <a href="/wiki/Special:Login">Special:Login</a> to review pending federation handshakes and view the admin inbox.</p>`
+        : `<p>Sign in as an administrator at <a href="/wiki/Special:Login">Special:Login</a> to manage subscriptions, review partnership handshakes, and view the admin inbox.</p>`
     }
   </article>`;
 }

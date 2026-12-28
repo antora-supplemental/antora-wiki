@@ -496,7 +496,49 @@ export class WikiRepository {
 
     const updated = await this.db.first<PageRow>("SELECT * FROM pages WHERE id = ?", [pageId]);
     const rev = await this.db.first<RevisionRow>("SELECT * FROM revisions WHERE id = ?", [revId]);
+    if (input.sourceKind !== "seed") {
+      await this.emitChangeEvent(existing ? "page.updated" : "page.created", pageId, parsed.slug, "", parsed.fullTitle, input.summary || "");
+    }
     return { page: updated!, revision: rev! };
+  }
+
+  private async emitChangeEvent(eventType: string, pageId: number, slug: string, oldSlug: string, title: string, summary: string): Promise<void> {
+    try {
+      const ident = await this.db.first<{ page_uuid: string; previous_slugs_json: string }>(
+        "SELECT page_uuid, previous_slugs_json FROM page_identities WHERE page_id = ?",
+        [pageId]
+      );
+      let pageUuid = ident?.page_uuid || "";
+      if (!pageUuid) {
+        pageUuid = crypto.randomUUID();
+        await this.db.execute(
+          "INSERT OR IGNORE INTO page_identities (page_id, page_uuid, previous_slugs_json, updated_at) VALUES (?, ?, '[]', ?)",
+          [pageId, pageUuid, new Date().toISOString()]
+        );
+      }
+      if (oldSlug) {
+        const prev = (() => {
+          try {
+            return JSON.parse(ident?.previous_slugs_json || "[]") as string[];
+          } catch {
+            return [];
+          }
+        })();
+        if (!prev.includes(oldSlug)) prev.push(oldSlug);
+        await this.db.execute(
+          "UPDATE page_identities SET previous_slugs_json = ?, updated_at = ? WHERE page_id = ?",
+          [JSON.stringify(prev), new Date().toISOString(), pageId]
+        );
+      }
+      const verRow = await this.db.first<{ value: string }>("SELECT value FROM wiki_settings WHERE key = 'core_model_version'");
+      await this.db.execute(
+        `INSERT INTO entity_change_events (event_uuid, event_type, entity_uuid, slug, old_slug, title, summary, model_version, payload_json, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, '{}', ?)`,
+        [crypto.randomUUID(), eventType, pageUuid, slug, oldSlug, title, summary, verRow?.value || "1.0.0", new Date().toISOString()]
+      );
+    } catch {
+      // Safe no-op when migration 0004 is not yet loaded in minimal unit tests
+    }
   }
 
   async movePage(fromTitle: string, toTitle: string, leaveRedirect = true, actor = "Anonymous", summary = ""): Promise<{ moved: boolean; fromSlug: string; toSlug: string }> {
@@ -524,6 +566,8 @@ export class WikiRepository {
       },
     ]);
 
+    await this.emitChangeEvent("page.renamed", existing.page.id, toP.slug, fromP.slug, toP.fullTitle, summary || `Renamed from ${fromP.slug} to ${toP.slug}`);
+
     if (leaveRedirect) {
       await this.savePage({
         title: fromP.fullTitle,
@@ -549,6 +593,7 @@ export class WikiRepository {
         params: ["page.delete", parsed.fullTitle, actor, "human", reason],
       },
     ]);
+    await this.emitChangeEvent("page.deleted", existing.id, parsed.slug, "", parsed.fullTitle, reason || "Deleted");
     return true;
   }
 

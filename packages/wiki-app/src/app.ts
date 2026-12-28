@@ -37,7 +37,12 @@ import {
 } from "./services/catalog-client.js";
 import { fetchAndCompileDesignSystem } from "./services/design-system.js";
 import { buildOnboardingPlan, discoverDomainConnect } from "./services/domain-connect.js";
-import { FederationService } from "./services/federation.js";
+import { renderAtomFeed, renderRssFeed } from "./services/feeds.js";
+import {
+  APPROVAL_CAPABILITIES,
+  FederationService,
+  PERMISSIONLESS_CAPABILITIES,
+} from "./services/federation.js";
 import { GraphRepository } from "./services/graph.js";
 import { AdminNotifier } from "./services/notifier.js";
 import { loadMediaFile, storeMediaFile } from "./services/storage.js";
@@ -469,6 +474,13 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
     if (saved.conflict) {
       return c.json({ error: "Edit conflict: page was modified since baseRevId", latestRevId: saved.page.latest_rev_id }, 409);
     }
+    try {
+      const fedDispatch = new FederationService(db);
+      const latestEv = (await fedDispatch.listChangeEvents({ limit: 1 }))[0];
+      if (latestEv) await fedDispatch.dispatchWebhooksForEvent(latestEv, externalFetch).catch(() => {});
+    } catch {
+      // Migration 0004 (entity_change_events / webhook_subscriptions) not applied on this DB
+    }
     return c.json({
       title: saved.page.full_title,
       slug: saved.page.slug,
@@ -531,6 +543,13 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
     const body = (await c.req.json()) as { to: string; leaveRedirect?: boolean; summary?: string };
     try {
       const res = await repo.movePage(decodeURIComponent(c.req.param("title")), body.to, body.leaveRedirect !== false, auth.username, body.summary || "");
+      try {
+        const fedDispatch = new FederationService(db);
+        const renamedEvents = await fedDispatch.listChangeEvents({ types: ["page.renamed"], limit: 1 });
+        if (renamedEvents[0]) await fedDispatch.dispatchWebhooksForEvent(renamedEvents[0], externalFetch).catch(() => {});
+      } catch {
+        // Migration 0004 not applied on this DB
+      }
       return c.json(res);
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 409);
@@ -543,6 +562,15 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
     const auth = await resolveAuth(c.req.raw, db, c.env);
     if (!isAdmin(auth)) return c.json({ error: "Admin required" }, 403);
     const ok = await repo.deletePage(decodeURIComponent(c.req.param("title")), auth.username, c.req.query("summary") || "");
+    if (ok) {
+      try {
+        const fedDispatch = new FederationService(db);
+        const delEvents = await fedDispatch.listChangeEvents({ types: ["page.deleted"], limit: 1 });
+        if (delEvents[0]) await fedDispatch.dispatchWebhooksForEvent(delEvents[0], externalFetch).catch(() => {});
+      } catch {
+        // Migration 0004 not applied on this DB
+      }
+    }
     return ok ? c.json({ deleted: true }) : c.json({ error: "Not found" }, 404);
   });
 
@@ -836,14 +864,261 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
     }
   });
 
-  // --- Wiki Federation Protocol v1 Discovery ---
+  // --- Wiki Federation Protocol v1.1 Discovery ---
   app.get("/.well-known/wiki-federation.json", async (c) => {
     const db = getDb(c.env);
     const repo = new WikiRepository(db);
     const settings = await repo.getSettings();
     const fed = new FederationService(db);
     const siteName = c.env.WIKI_SITE_NAME || settings.site_name;
-    return c.json(fed.getWellKnownDescriptor(getPublicUrl(c), siteName, c.req.query("prefix") || undefined));
+    const modelVer = await fed.getCoreModelVersion();
+    return c.json(fed.getWellKnownDescriptor(getPublicUrl(c), siteName, c.req.query("prefix") || undefined, modelVer));
+  });
+
+  // --- Layer 1: Permissionless Public UUID Map, Delta Cursor, Atom/RSS Feeds & WebSub Webhooks ---
+  app.get("/api/v1/federation/uuid-map", async (c) => {
+    const db = getDb(c.env);
+    const repo = new WikiRepository(db);
+    const settings = await repo.getSettings();
+    const fed = new FederationService(db);
+    const siteName = c.env.WIKI_SITE_NAME || settings.site_name;
+    const { map, etag } = await fed.buildUuidMap(getPublicUrl(c), siteName);
+    if (c.req.header("if-none-match") === etag) {
+      return new Response(null, { status: 304, headers: { ETag: etag } });
+    }
+    return new Response(JSON.stringify(map), {
+      status: 200,
+      headers: { "Content-Type": "application/json; charset=utf-8", ETag: etag, "Cache-Control": "public, max-age=30" },
+    });
+  });
+
+  app.get("/api/v1/federation/uuid-map/changes", async (c) => {
+    const db = getDb(c.env);
+    const fed = new FederationService(db);
+    const sinceRaw = c.req.query("since");
+    const typesRaw = c.req.query("types");
+    const types = typesRaw ? typesRaw.split(",").map((t) => t.trim()).filter(Boolean) : undefined;
+    const [events, latestCursor, coreModelVersion] = await Promise.all([
+      fed.listChangeEvents({
+        since: sinceRaw !== undefined ? Number(sinceRaw) : undefined,
+        types,
+        limit: c.req.query("limit") ? Number(c.req.query("limit")) : 200,
+      }),
+      fed.getLatestCursor(),
+      fed.getCoreModelVersion(),
+    ]);
+    return c.json({ protocolVersion: "1.1", coreModelVersion, latestCursor, events });
+  });
+
+  app.get("/feeds/uuid-map.atom", async (c) => {
+    const db = getDb(c.env);
+    const repo = new WikiRepository(db);
+    const settings = await repo.getSettings();
+    const fed = new FederationService(db);
+    const pub = getPublicUrl(c);
+    const siteName = c.env.WIKI_SITE_NAME || settings.site_name;
+    const events = await fed.listChangeEvents({ limit: 80 });
+    const xml = renderAtomFeed({
+      id: `${pub}/feeds/uuid-map.atom`,
+      title: `${siteName} — UUID Map & Core Model Changes`,
+      subtitle: "Permissionless feed of page renames, deletions, UUID updates, and core-model version bumps.",
+      selfUrl: `${pub}/feeds/uuid-map.atom`,
+      alternateUrl: `${pub}/wiki/Special:Federation`,
+      items: events.map((ev) => ({
+        id: `urn:uuid:${ev.event_uuid}`,
+        title: `[${ev.event_type}] ${ev.title || ev.slug || ev.entity_uuid || "change"}`,
+        link: ev.slug ? `${pub}/wiki/${encodeURIComponent(ev.slug)}` : `${pub}/wiki/Special:Federation`,
+        summary: ev.summary || (ev.old_slug ? `Renamed from ${ev.old_slug} to ${ev.slug} (uuid: ${ev.entity_uuid})` : `Model ${ev.model_version}`),
+        updatedAt: ev.created_at,
+        category: ev.event_type,
+      })),
+    });
+    return c.body(xml, 200, { "Content-Type": "application/atom+xml; charset=utf-8" });
+  });
+
+  app.get("/feeds/changes.rss", async (c) => {
+    const db = getDb(c.env);
+    const repo = new WikiRepository(db);
+    const settings = await repo.getSettings();
+    const fed = new FederationService(db);
+    const pub = getPublicUrl(c);
+    const siteName = c.env.WIKI_SITE_NAME || settings.site_name;
+    const events = await fed.listChangeEvents({ limit: 60 });
+    const xml = renderRssFeed({
+      title: `${siteName} — Recent Changes & Core Model Feed`,
+      description: "RSS 2.0 stream of public wiki changes, renames, and core-model updates.",
+      link: `${pub}/wiki/Main_Page`,
+      selfUrl: `${pub}/feeds/changes.rss`,
+      items: events.map((ev) => ({
+        id: `urn:uuid:${ev.event_uuid}`,
+        title: `[${ev.event_type}] ${ev.title || ev.slug || ev.model_version}`,
+        link: ev.slug ? `${pub}/wiki/${encodeURIComponent(ev.slug)}` : `${pub}/wiki/Special:Federation`,
+        summary: ev.summary || `${ev.event_type} (model ${ev.model_version})`,
+        updatedAt: ev.created_at,
+        category: ev.event_type,
+      })),
+    });
+    return c.body(xml, 200, { "Content-Type": "application/rss+xml; charset=utf-8" });
+  });
+
+  app.get("/feeds/page/:id", async (c) => {
+    const db = getDb(c.env);
+    const repo = new WikiRepository(db);
+    const settings = await repo.getSettings();
+    const fed = new FederationService(db);
+    const pub = getPublicUrl(c);
+    const siteName = c.env.WIKI_SITE_NAME || settings.site_name;
+    const rawId = decodeURIComponent(c.req.param("id")).replace(/\.atom$/i, "");
+    let page = await repo.getPageBySlug(rawId);
+    let pageUuid = "";
+    if (!page) {
+      const ident = await db.first<{ page_id: number; page_uuid: string }>("SELECT page_id, page_uuid FROM page_identities WHERE page_uuid = ?", [rawId]);
+      if (ident) {
+        pageUuid = ident.page_uuid;
+        page = await db.first("SELECT * FROM pages WHERE id = ?", [ident.page_id]);
+      }
+    }
+    if (!page) return c.text("Page not found", 404);
+    if (!pageUuid) pageUuid = (await fed.ensurePageIdentity(page.id)).pageUuid;
+    const events = await fed.listChangeEvents({ entityUuid: pageUuid, limit: 40 });
+    const xml = renderAtomFeed({
+      id: `urn:uuid:${pageUuid}`,
+      title: `${page.full_title} — ${siteName} Page Feed`,
+      subtitle: `Change feed for page UUID ${pageUuid}`,
+      selfUrl: `${pub}/feeds/page/${encodeURIComponent(pageUuid)}.atom`,
+      alternateUrl: `${pub}/wiki/${encodeURIComponent(page.slug)}`,
+      updatedAt: events[0]?.created_at || page.updated_at,
+      items: events.map((ev) => ({
+        id: `urn:uuid:${ev.event_uuid}`,
+        title: `[${ev.event_type}] ${ev.title || page!.full_title}`,
+        link: `${pub}/wiki/${encodeURIComponent(ev.slug || page!.slug)}`,
+        summary: ev.summary || (ev.old_slug ? `Renamed from ${ev.old_slug} to ${ev.slug}` : ev.event_type),
+        updatedAt: ev.created_at,
+        category: ev.event_type,
+      })),
+    });
+    return c.body(xml, 200, { "Content-Type": "application/atom+xml; charset=utf-8" });
+  });
+
+  app.post("/api/v1/federation/webhooks/subscribe", async (c) => {
+    const db = getDb(c.env);
+    const fed = new FederationService(db);
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, any>;
+    if (!body.callbackUrl) return c.json({ error: "callbackUrl is required" }, 400);
+    try {
+      const sub = await fed.subscribeWebhook({
+        callbackUrl: String(body.callbackUrl),
+        topics: Array.isArray(body.topics) ? body.topics.map(String) : undefined,
+        secret: body.secret ? String(body.secret) : undefined,
+        fetchImpl: externalFetch,
+        skipVerify: Boolean(body.skipVerify),
+      });
+      return c.json({ ok: true, id: sub.id, callbackUrl: sub.callbackUrl, topics: sub.topics, status: sub.status }, 201);
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
+  });
+
+  app.post("/api/v1/federation/webhooks/unsubscribe", async (c) => {
+    const db = getDb(c.env);
+    const fed = new FederationService(db);
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, any>;
+    if (!body.callbackUrl) return c.json({ error: "callbackUrl is required" }, 400);
+    return c.json({ ok: await fed.unsubscribeWebhook(String(body.callbackUrl)) });
+  });
+
+  app.get("/api/v1/federation/subscriptions", async (c) => {
+    const db = getDb(c.env);
+    const fed = new FederationService(db);
+    const footerOnly = c.req.query("footer") === "1";
+    return c.json({ subscriptions: await fed.listSubscriptions(footerOnly) });
+  });
+
+  app.post("/api/v1/federation/subscriptions", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth)) return c.json({ error: "Admin required" }, 403);
+    const fed = new FederationService(db);
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, any>;
+    if (!body.baseUrl || !body.prefix) return c.json({ error: "baseUrl and prefix are required" }, 400);
+    try {
+      const res = await fed.createOneWaySubscription({
+        baseUrl: String(body.baseUrl),
+        prefix: String(body.prefix),
+        displayName: body.displayName ? String(body.displayName) : undefined,
+        listingKind: body.listingKind ? String(body.listingKind) : undefined,
+        showInFooter: Boolean(body.showInFooter),
+        registerWebhook: Boolean(body.registerWebhook),
+        localPublicUrl: getPublicUrl(c),
+        fetchImpl: externalFetch,
+        skipWebhookVerify: Boolean(body.skipWebhookVerify),
+      });
+      return c.json(res, 201);
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
+  });
+
+  app.post("/api/v1/federation/subscriptions/:slug/sync", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth)) return c.json({ error: "Admin required" }, 403);
+    const fed = new FederationService(db);
+    try {
+      return c.json(await fed.syncSubscription(decodeURIComponent(c.req.param("slug")), externalFetch));
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
+  });
+
+  app.delete("/api/v1/federation/subscriptions/:slug", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth)) return c.json({ error: "Admin required" }, 403);
+    const fed = new FederationService(db);
+    const ok = await fed.deleteSubscription(decodeURIComponent(c.req.param("slug")));
+    return ok ? c.json({ ok: true }) : c.json({ error: "Subscription not found" }, 404);
+  });
+
+  app.get("/api/v1/federation/resolve", async (c) => {
+    const db = getDb(c.env);
+    const fed = new FederationService(db);
+    const prefix = c.req.query("prefix") || "";
+    const target = c.req.query("target") || "";
+    if (!prefix || !target) return c.json({ error: "prefix and target are required" }, 400);
+    return c.json(await fed.resolveRemoteTarget(prefix, target));
+  });
+
+  app.get("/api/v1/federation/webhooks/receive/:slug", (c) => {
+    const challenge = c.req.query("hub.challenge") || "";
+    if (!challenge) return c.text("Missing hub.challenge", 400);
+    return c.text(challenge, 200);
+  });
+
+  app.post("/api/v1/federation/webhooks/receive/:slug", async (c) => {
+    const db = getDb(c.env);
+    const fed = new FederationService(db);
+    const rawBody = await c.req.text();
+    const sig = c.req.header("x-wiki-signature-256") || null;
+    try {
+      return c.json(await fed.receiveSubscriptionWebhook(decodeURIComponent(c.req.param("slug")), rawBody, sig));
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 401);
+    }
+  });
+
+  app.post("/api/v1/federation/core-model/bump", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth)) return c.json({ error: "Admin required" }, 403);
+    const fed = new FederationService(db);
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, any>;
+    if (!body.version) return c.json({ error: "version is required" }, 400);
+    try {
+      return c.json(await fed.bumpCoreModelVersion({ version: String(body.version), summary: String(body.summary || ""), fetchImpl: externalFetch }));
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
   });
 
   // --- Knowledge Graph & Multi-Slice Projections API ---
@@ -1012,6 +1287,7 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
         callbackUrl: body.callbackUrl ? String(body.callbackUrl) : undefined,
         challengeNonce: body.challengeNonce ? String(body.challengeNonce) : undefined,
         requesterNote: body.requesterNote ? String(body.requesterNote) : "",
+        requestedScopes: Array.isArray(body.requestedScopes) ? body.requestedScopes.map(String) : undefined,
         reviewUrlBase: `${getPublicUrl(c)}/wiki/Special:Federation`,
       });
       return c.json({ ok: true, handshake: { id: handshake.id, status: handshake.status } }, 202);
@@ -1038,6 +1314,7 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
         localPrefix,
         targetPeerUrl: String(body.targetPeerUrl),
         proposedPrefixForTarget: body.proposedPrefixForTarget ? String(body.proposedPrefixForTarget) : undefined,
+        requestedScopes: Array.isArray(body.requestedScopes) ? body.requestedScopes.map(String) : undefined,
         note: body.note ? String(body.note) : "",
         fetchImpl: externalFetch,
         skipDiscovery: Boolean(body.skipDiscovery),
@@ -1065,6 +1342,7 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
         localPublicUrl: getPublicUrl(c),
         localSiteName: siteName,
         localPrefix,
+        grantedScopes: Array.isArray(body.grantedScopes) ? body.grantedScopes.map(String) : undefined,
         fetchImpl: externalFetch,
         skipCallback: Boolean(body.skipCallback),
       });
@@ -1098,6 +1376,7 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
         peerUrl: String(body.peerUrl || ""),
         peerName: String(body.peerName || ""),
         peerPrefix: String(body.peerPrefix || ""),
+        grantedScopes: Array.isArray(body.grantedScopes) ? body.grantedScopes.map(String) : undefined,
         token: String(body.token),
       });
       return c.json({ ok: true, peer });
@@ -1309,10 +1588,13 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
         const fed = new FederationService(db);
         const notifier = new AdminNotifier(db, c.env, externalFetch);
         const auth = await resolveAuth(c.req.raw, db, c.env);
-        const [peers, handshakes, notifications] = await Promise.all([
+        const [peers, subscriptions, handshakes, notifications, webhookSubs, modelVersion] = await Promise.all([
           fed.listPeers(isAdmin(auth)),
+          fed.listSubscriptions(false),
           isAdmin(auth) ? fed.listHandshakes() : Promise.resolve([]),
           isAdmin(auth) ? notifier.list(20) : Promise.resolve([]),
+          isAdmin(auth) ? fed.listWebhookSubscribers() : Promise.resolve([]),
+          fed.getCoreModelVersion(),
         ]);
         return c.html(
           await buildPageLayout(c, repo, {
@@ -1320,6 +1602,12 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
             canonicalPath: "/wiki/Special:Federation",
             bodyHtml: renderFederationPage({
               descriptorUrl: `${getPublicUrl(c)}/.well-known/wiki-federation.json`,
+              publicUrl: getPublicUrl(c),
+              coreModelVersion: modelVersion,
+              permissionlessCaps: PERMISSIONLESS_CAPABILITIES,
+              approvalCaps: APPROVAL_CAPABILITIES,
+              subscriptions,
+              webhookCount: webhookSubs.length,
               peers,
               handshakes,
               notifications,

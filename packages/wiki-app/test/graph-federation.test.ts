@@ -19,6 +19,7 @@ async function makeInstance(opts: { url: string; siteName: string; adminToken: s
   await adapter.execSchema(readFileSync(join(appRoot, "migrations/0001_initial.sql"), "utf8"));
   await adapter.execSchema(readFileSync(join(appRoot, "migrations/0002_multi_tenant.sql"), "utf8"));
   await adapter.execSchema(readFileSync(join(appRoot, "migrations/0003_graph_provenance_federation.sql"), "utf8"));
+  await adapter.execSchema(readFileSync(join(appRoot, "migrations/0004_open_subscriptions_and_feeds.sql"), "utf8"));
   const repo = new WikiRepository(adapter);
   await seedWikiDatabase(repo);
   const env: WikiEnv = {
@@ -149,10 +150,12 @@ test("two-instance mutual federation handshake with zero-DNS webhook notifier an
   peerA = await makeInstance({ url: "https://alpha.wiki.test", siteName: "MSWiki", adminToken: "tok-a", fetchImpl: routerFetch });
   peerB = await makeInstance({ url: "https://beta.wiki.test", siteName: "Antora Wiki", adminToken: "tok-b", webhookUrl: "https://hooks.local/notify", fetchImpl: routerFetch });
 
-  // Verify well-known descriptor on Beta
+  // Verify well-known descriptor on Beta (protocol v1.1 with capabilityMatrix)
   const disc = (await (await peerB.app.fetch(new Request("https://beta.wiki.test/.well-known/wiki-federation.json"), peerB.env)).json()) as any;
-  assert.equal(disc.protocolVersion, "1.0");
+  assert.equal(disc.protocolVersion, "1.1");
   assert.equal(disc.instanceName, "Antora Wiki");
+  assert.ok(disc.capabilityMatrix.permissionless.some((c: any) => c.id === "uuid_map_crosslink"));
+  assert.ok(disc.capabilityMatrix.approvalRequired.some((c: any) => c.id === "official_partner"));
 
   // Alpha initiates outbound handshake to Beta
   const outRes = await peerA.app.fetch(
@@ -217,4 +220,114 @@ test("two-instance mutual federation handshake with zero-DNS webhook notifier an
   const missing = await peerA.fed.resolveInterwikiLink("antora", "Does_Not_Exist_XYZ");
   assert.equal(missing.found, false);
   assert.equal(missing.drifted, true);
+});
+
+test("permissionless one-way UUID-map subscription, ETag 304, rename webhook, Atom/RSS feeds, and core-model bump", async () => {
+  let alpha: Awaited<ReturnType<typeof makeInstance>>;
+  let beta: Awaited<ReturnType<typeof makeInstance>>;
+
+  const routerFetch: typeof fetch = async (input, init) => {
+    const urlStr = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const req = new Request(urlStr, init);
+    if (urlStr.startsWith("https://alpha.sub.test")) return alpha.app.fetch(req, alpha.env);
+    if (urlStr.startsWith("https://beta.pub.test")) return beta.app.fetch(req, beta.env);
+    throw new Error(`Unexpected fetch URL: ${urlStr}`);
+  };
+
+  alpha = await makeInstance({ url: "https://alpha.sub.test", siteName: "MSWiki", adminToken: "tok-a", fetchImpl: routerFetch });
+  beta = await makeInstance({ url: "https://beta.pub.test", siteName: "Antora Wiki", adminToken: "tok-b", fetchImpl: routerFetch });
+
+  // Alpha subscribes ONE-WAY to Beta (ZERO remote approval or handshake!) with WebSub webhook verification
+  const subRes = await alpha.app.fetch(
+    new Request("https://alpha.sub.test/api/v1/federation/subscriptions", {
+      method: "POST",
+      headers: { Authorization: "Bearer tok-a", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        baseUrl: "https://beta.pub.test",
+        prefix: "antora",
+        showInFooter: true,
+        registerWebhook: true,
+      }),
+    }),
+    alpha.env
+  );
+  assert.equal(subRes.status, 201);
+  const subBody = (await subRes.json()) as any;
+  assert.equal(subBody.webhookRegistered, true);
+  assert.ok(subBody.syncedCount >= 1);
+
+  // Footer list includes informal related wiki
+  const footerList = (await (await alpha.app.fetch(new Request("https://alpha.sub.test/api/v1/federation/subscriptions?footer=1"), alpha.env)).json()) as any;
+  assert.equal(footerList.subscriptions.length, 1);
+  assert.equal(footerList.subscriptions[0].prefix, "antora");
+
+  // Beta UUID map supports ETag / 304 Not Modified
+  const mapRes1 = await beta.app.fetch(new Request("https://beta.pub.test/api/v1/federation/uuid-map"), beta.env);
+  assert.equal(mapRes1.status, 200);
+  const etag = mapRes1.headers.get("etag");
+  assert.ok(etag);
+  const mapData = (await mapRes1.json()) as any;
+  const mainEntry = mapData.entries.find((e: any) => e.slug === "Main_Page");
+  assert.ok(mainEntry?.uuid);
+
+  const mapRes304 = await beta.app.fetch(
+    new Request("https://beta.pub.test/api/v1/federation/uuid-map", { headers: { "If-None-Match": etag! } }),
+    beta.env
+  );
+  assert.equal(mapRes304.status, 304);
+
+  // Beta renames Main_Page -> Home_Page -> signed webhook updates Alpha automatically!
+  const moveRes = await beta.app.fetch(
+    new Request("https://beta.pub.test/api/v1/pages/Main_Page/move", {
+      method: "POST",
+      headers: { Authorization: "Bearer tok-b", "Content-Type": "application/json" },
+      body: JSON.stringify({ to: "Home_Page", leaveRedirect: true, summary: "Rename test" }),
+    }),
+    beta.env
+  );
+  assert.equal(moveRes.status, 200);
+
+  // Resolve by permanent UUID -> points to NEW slug Home_Page!
+  const byUuid = (await (await alpha.app.fetch(new Request(`https://alpha.sub.test/api/v1/federation/resolve?prefix=antora&target=${mainEntry.uuid}`), alpha.env)).json()) as any;
+  assert.equal(byUuid.found, true);
+  assert.equal(byUuid.resolvedBy, "uuid");
+  assert.equal(byUuid.slug, "Home_Page");
+  assert.ok(byUuid.remoteUrl.endsWith("/wiki/Home_Page"));
+
+  // Resolve by OLD slug -> detected via previous_slug and flagged drifted!
+  const byOld = (await (await alpha.app.fetch(new Request("https://alpha.sub.test/api/v1/federation/resolve?prefix=antora&target=Main_Page"), alpha.env)).json()) as any;
+  assert.equal(byOld.resolvedBy, "previous_slug");
+  assert.equal(byOld.slug, "Home_Page");
+  assert.equal(byOld.drifted, true);
+
+  // Beta bumps core model version -> webhook updates Alpha + Atom/RSS/page feeds render valid XML
+  const bumpRes = await beta.app.fetch(
+    new Request("https://beta.pub.test/api/v1/federation/core-model/bump", {
+      method: "POST",
+      headers: { Authorization: "Bearer tok-b", "Content-Type": "application/json" },
+      body: JSON.stringify({ version: "1.1.0", summary: "Added UUID map contract" }),
+    }),
+    beta.env
+  );
+  assert.equal(bumpRes.status, 200);
+
+  const subsAfter = (await (await alpha.app.fetch(new Request("https://alpha.sub.test/api/v1/federation/subscriptions"), alpha.env)).json()) as any;
+  assert.equal(subsAfter.subscriptions[0].remote_model_version, "1.1.0");
+
+  const atomRes = await beta.app.fetch(new Request("https://beta.pub.test/feeds/uuid-map.atom"), beta.env);
+  assert.equal(atomRes.status, 200);
+  const atomXml = await atomRes.text();
+  assert.ok(atomXml.includes("<feed xmlns=\"http://www.w3.org/2005/Atom\">"));
+  assert.ok(atomXml.includes("core_model.changed"));
+  assert.ok(atomXml.includes("page.renamed"));
+
+  const rssRes = await beta.app.fetch(new Request("https://beta.pub.test/feeds/changes.rss"), beta.env);
+  assert.equal(rssRes.status, 200);
+  const rssXml = await rssRes.text();
+  assert.ok(rssXml.includes("<rss version=\"2.0\""));
+  assert.ok(rssXml.includes("core_model.changed"));
+
+  const pageAtom = await beta.app.fetch(new Request(`https://beta.pub.test/feeds/page/${mainEntry.uuid}.atom`), beta.env);
+  assert.equal(pageAtom.status, 200);
+  assert.ok((await pageAtom.text()).includes(mainEntry.uuid));
 });
