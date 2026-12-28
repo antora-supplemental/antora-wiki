@@ -141,6 +141,43 @@ test("wiki-bridge handles Antora 3 lowercased YAML config keys (wikiurl, wikitit
   assert.equal(siteFiles.length, 0);
 });
 
+test("wiki-bridge register.length === 2 matches Antora GeneratorContext dispatch", () => {
+  assert.equal(register.length, 2);
+  const handlers = new Map();
+  const siteFiles = [];
+  const context = {
+    on(event, fn) { handlers.set(event, fn); },
+    getLogger() { return { info() {}, warn() {}, error() {} }; },
+  };
+  const payload = {
+    config: {
+      wikiurl: "https://wiki.devcentr.org",
+      wikititle: "DevCentr Wiki",
+      privatedocs: true,
+    },
+    playbook: {},
+  };
+  register.length === 1 ? register(context) : register(context, payload);
+
+  const pageObj = {
+    src: { version: "1.0", component: "team", module: "ROOT", relative: "index.adoc", stem: "index" },
+    pub: { url: "/team/" },
+    out: { path: "team/index.html" },
+    asciidoc: { doctitle: "Team Home" },
+    contents: Buffer.from(`<!DOCTYPE html><html><head></head><body><nav class="navbar"><div class="navbar-end"></div></nav><footer class="footer"></footer></body></html>`),
+  };
+  handlers.get("pagesComposed")({ contentCatalog: { getPages: () => [pageObj] }, playbook: { site: { title: "Team Docs" } } });
+  const composed = pageObj.contents.toString("utf8");
+  assert.ok(composed.includes("https://wiki.devcentr.org/wiki/Main_Page"));
+  assert.ok(composed.includes("private docs &rarr; public wiki bridge"));
+  handlers.get("beforePublish")({
+    contentCatalog: { getPages: () => [pageObj] },
+    siteCatalog: { addFile: (f) => siteFiles.push(f) },
+    playbook: { site: { title: "Team Docs", url: "https://team.docs.devcentr.org" } },
+  });
+  assert.equal(siteFiles.length, 0);
+});
+
 test("wiki macro resolves existing slugs and enforces strict missing policy", () => {
   const slugMap = new Map([
     ["main_page", { slug: "Main_Page", title: "Main Page", redirectTarget: null }],

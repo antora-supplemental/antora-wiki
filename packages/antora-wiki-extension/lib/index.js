@@ -67,7 +67,8 @@ function pickConfig(config, ...names) {
   return undefined;
 }
 
-function register(context, { config = {} } = {}) {
+function register(context, payload) {
+  const { config = {} } = payload && typeof payload === "object" ? payload : {};
   const logger = context.getLogger ? context.getLogger("@antora-supplemental/wiki-bridge") : console;
   const wikiUrl = String(pickConfig(config, "wikiUrl", "wiki_url") || process.env.ANTORA_WIKI_URL || "https://wiki.antora-supplemental.org").replace(/\/$/, "");
   const wikiTitle = String(pickConfig(config, "wikiTitle", "wiki_title") || "Companion Wiki");
