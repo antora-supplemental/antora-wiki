@@ -188,10 +188,15 @@ function register(context, payload) {
 
     for (const page of pages) {
       let html = page.contents.toString("utf8");
-      const uiRel = page.pub && page.pub.url
-        ? path.posix.relative(path.posix.dirname(page.pub.url), "/_").replace(/\\/g, "/")
-        : "_";
-      const basePrefix = uiRel.startsWith(".") ? uiRel : uiRel || "_";
+      const outNorm = page.out && page.out.path
+        ? "/" + String(page.out.path).replace(/\\/g, "/").replace(/^\/+/, "")
+        : null;
+      const pageDir = outNorm
+        ? path.posix.dirname(outNorm)
+        : (page.pub && page.pub.url
+            ? (page.pub.url.endsWith("/") ? page.pub.url : path.posix.dirname(page.pub.url))
+            : "/");
+      const basePrefix = path.posix.relative(pageDir, "/_") || "_";
 
       if (!html.includes("wiki-bridge-chrome.css") && html.includes("</head>")) {
         let headInject = `<link rel="stylesheet" href="${basePrefix}/css/wiki-bridge-chrome.css" />\n`;

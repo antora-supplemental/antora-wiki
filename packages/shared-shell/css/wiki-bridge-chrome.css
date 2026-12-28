@@ -3,7 +3,8 @@
  * Lightweight, conflict-free styling harmonized with Valentus v4 / Default UI tokens.
  */
 
-.hybrid-nav-wiki-btn {
+.hybrid-nav-wiki-btn,
+.navbar-end > a.navbar-item.hybrid-nav-wiki-btn {
   display: inline-flex;
   align-items: center;
   gap: 0.36rem;
@@ -11,9 +12,9 @@
   padding: 0 0.68rem;
   margin-right: 0.35rem;
   border-radius: 6px;
-  border: 1px solid color-mix(in srgb, var(--valentus-accent, var(--cs-accent, #127266)) 36%, var(--valentus-border, rgba(127, 127, 127, 0.32)));
-  background: var(--valentus-accent-soft, rgba(18, 114, 102, 0.1));
-  color: var(--valentus-header-bar-fg, var(--valentus-ink, inherit)) !important;
+  border: 1px solid color-mix(in srgb, var(--valentus-accent, var(--cs-accent, #127266)) 45%, var(--valentus-border, rgba(127, 127, 127, 0.35))) !important;
+  background: var(--valentus-accent-soft, rgba(18, 114, 102, 0.1)) !important;
+  color: var(--valentus-header-bar-fg, var(--valentus-ink, #141820)) !important;
   font-size: 0.82rem;
   font-weight: 600;
   line-height: 1;
@@ -23,14 +24,18 @@
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
-.hybrid-nav-wiki-btn:hover {
-  background: var(--valentus-accent, var(--cs-accent, #127266));
-  border-color: var(--valentus-accent, var(--cs-accent, #127266));
+.hybrid-nav-wiki-btn:hover,
+.navbar-end > a.navbar-item.hybrid-nav-wiki-btn:hover {
+  background: var(--valentus-accent, var(--cs-accent, #127266)) !important;
+  border-color: var(--valentus-accent, var(--cs-accent, #127266)) !important;
   color: #ffffff !important;
   text-decoration: none !important;
 }
 
-html.dark-theme .hybrid-nav-wiki-btn:hover {
+html.dark-theme .hybrid-nav-wiki-btn:hover,
+html.dark-theme .navbar-end > a.navbar-item.hybrid-nav-wiki-btn:hover {
+  background: var(--valentus-accent, var(--cs-accent, #2dd4bf)) !important;
+  border-color: var(--valentus-accent, var(--cs-accent, #2dd4bf)) !important;
   color: #0b1412 !important;
 }
 
@@ -66,7 +71,8 @@ a.mw-wiki-xref {
   border: 1px solid color-mix(in srgb, var(--valentus-accent, var(--cs-accent, #127266)) 28%, transparent);
   color: var(--valentus-accent, var(--cs-accent, #127266));
   font-weight: 500;
-  text-decoration: none;
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
 }
 
 a.mw-wiki-xref:hover {

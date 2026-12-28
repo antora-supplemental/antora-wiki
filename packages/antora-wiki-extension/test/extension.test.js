@@ -43,7 +43,8 @@ test("wiki-bridge force-injects top-bar button, site footer entry, and emits man
   const composed = pageObj.contents.toString("utf8");
   assert.ok(composed.includes('data-wiki-bridge="navbar"'));
   assert.ok(composed.includes('data-wiki-bridge="footer"'));
-  assert.ok(composed.includes("wiki-bridge-chrome.css"));
+  assert.ok(composed.includes('href="../../_/css/wiki-bridge-chrome.css"'));
+  assert.ok(composed.includes('src="../../_/js/sticky-tables.js"'));
   assert.ok(composed.includes("sticky-tables.css"));
   // Must NOT inject into doc-zone footer
   assert.ok(composed.includes('<footer class="doc-zone doc-zone--footer"></footer>'));
@@ -96,6 +97,7 @@ test("privateDocs mode injects navbar/footer chrome, suppresses manifest export,
   assert.ok(composed.includes('data-wiki-bridge="navbar"'));
   assert.ok(composed.includes('data-wiki-bridge="footer"'));
   assert.ok(composed.includes("private docs &rarr; public wiki bridge"));
+  assert.ok(composed.includes('href="../_/css/wiki-bridge-chrome.css"'));
 
   handlers.get("beforePublish")({
     contentCatalog: { getPages: () => [pageObj] },
@@ -133,6 +135,7 @@ test("wiki-bridge handles Antora 3 lowercased YAML config keys (wikiurl, wikitit
   assert.ok(composed.includes("https://wiki.devcentr.org/wiki/Main_Page"));
   assert.ok(composed.includes("DevCentr Wiki"));
   assert.ok(composed.includes("private docs &rarr; public wiki bridge"));
+  assert.ok(composed.includes('href="../_/css/wiki-bridge-chrome.css"'));
   handlers.get("beforePublish")({
     contentCatalog: { getPages: () => [pageObj] },
     siteCatalog: { addFile: (f) => siteFiles.push(f) },
@@ -170,6 +173,7 @@ test("wiki-bridge register.length === 2 matches Antora GeneratorContext dispatch
   const composed = pageObj.contents.toString("utf8");
   assert.ok(composed.includes("https://wiki.devcentr.org/wiki/Main_Page"));
   assert.ok(composed.includes("private docs &rarr; public wiki bridge"));
+  assert.ok(composed.includes('href="../_/css/wiki-bridge-chrome.css"'));
   handlers.get("beforePublish")({
     contentCatalog: { getPages: () => [pageObj] },
     siteCatalog: { addFile: (f) => siteFiles.push(f) },
