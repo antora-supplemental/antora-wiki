@@ -9,6 +9,7 @@ Names only. Never store real secret values in Git, documentation, or `.env.examp
 | `WIKI_SITE_NAME` | Runtime / Build | No | Site display name shown in the Vector header and Hybrid top bar.
 | `WIKI_PUBLIC_URL` | Runtime | No | Canonical public origin for `/sitemap.xml`, JSON-LD, and OIDC callbacks.
 | `HYBRID_DOCS_URL` | Runtime | No | Linked Antora 3 docs site URL shown in the shared Hybrid switcher.
+| `WIKI_CATALOG_URL` | Runtime | No | Read-only shared catalog snapshot URL (default `https://registry.antora-supplemental.org/api/catalog/v1/snapshot?target=wiki`).
 | `SESSION_SECRET` | Secret | Yes (prod) | HMAC key for signing session cookies and reset tokens.
 | `WIKI_API_TOKEN` | Secret | No | Bootstrap Bearer API token for remote CLI/agent automation (`antora-wiki`, Antora `syncOnPublish`).
 | `ADMIN_BOOTSTRAP_USERNAME` | Runtime | No | Initial admin username if bootstrapping via script/env.

@@ -2,6 +2,7 @@ export interface WikiEnv {
   WIKI_SITE_NAME?: string;
   WIKI_PUBLIC_URL?: string;
   HYBRID_DOCS_URL?: string;
+  WIKI_CATALOG_URL?: string;
   SESSION_SECRET?: string;
   WIKI_API_TOKEN?: string;
   ADMIN_BOOTSTRAP_USERNAME?: string;

@@ -26,6 +26,12 @@ import { WikiRepository, type AntoraManifestInput } from "./db/repository.js";
 import { seedWikiDatabase } from "./db/seed.js";
 import type { WikiEnv } from "./env.js";
 import { buildBackupSnapshot, runGitHubBackup } from "./services/git-backup.js";
+import {
+  DEFAULT_WIKI_CATALOG_URL,
+  fetchWikiCatalog,
+  installDeclarativeArtifact,
+  type TemplatePackEntry,
+} from "./services/catalog-client.js";
 import { fetchAndCompileDesignSystem } from "./services/design-system.js";
 import { buildOnboardingPlan, discoverDomainConnect } from "./services/domain-connect.js";
 import { FederationService } from "./services/federation.js";
@@ -669,6 +675,65 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
       const { css, spec } = await fetchAndCompileDesignSystem(dsUrl);
       await tenantRepo.updateTenantDesignSystem(tenant.slug, css);
       return c.json({ ok: true, slug: tenant.slug, source: dsUrl, version: spec.version, cssBytes: css.length });
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
+  });
+
+  app.get("/api/v1/catalog/extensions", async (c) => {
+    const catalogUrl = c.env.WIKI_CATALOG_URL || DEFAULT_WIKI_CATALOG_URL;
+    const ifNoneMatch = c.req.header("If-None-Match") || undefined;
+    try {
+      const result = await fetchWikiCatalog(catalogUrl, { etag: ifNoneMatch });
+      const headers: Record<string, string> = {
+        "Cache-Control": "public, max-age=300",
+      };
+      if (result.etag) headers.ETag = result.etag;
+      if (result.notModified) {
+        return new Response(null, { status: 304, headers });
+      }
+      return c.json(
+        {
+          source: catalogUrl,
+          revision: result.revision,
+          total: result.items.length,
+          items: result.items,
+        },
+        200,
+        headers
+      );
+    } catch (err) {
+      return c.json(
+        { error: err instanceof Error ? err.message : String(err) },
+        502
+      );
+    }
+  });
+
+  app.post("/api/v1/tenants/:slug/extensions/install", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth)) return c.json({ error: "Admin required" }, 403);
+    const tenantRepo = new TenantRepository(db);
+    const tenant = await tenantRepo.getTenantBySlug(c.req.param("slug"));
+    if (!tenant) return c.json({ error: "Tenant not found" }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as {
+      kind?: string;
+      designSystemUrl?: string;
+      templates?: TemplatePackEntry[];
+    };
+    const wikiRepo = new WikiRepository(db);
+    try {
+      const installed = await installDeclarativeArtifact({
+        kind: String(body.kind || ""),
+        designSystemUrl: body.designSystemUrl,
+        templates: body.templates,
+        tenantSlug: tenant.slug,
+        tenantRepo,
+        wikiRepo,
+        actor: auth.username,
+      });
+      return c.json(installed);
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
     }
