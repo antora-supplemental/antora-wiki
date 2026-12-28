@@ -293,3 +293,98 @@ export function renderApiSandbox(publicUrl: string): string {
       </tbody>
     </table></article>`;
 }
+
+export function renderGraphPage(opts: {
+  slices: Array<{ slug: string; name: string; description: string; edge_types: string[]; include_contextual: boolean }>;
+  selectedSlice: string;
+  tree: {
+    slice: { slug: string; name: string; description: string };
+    roots: Array<{ node: { node_key: string; display_name: string; entity_kind: string; page_slug?: string | null }; edge_type_from_parent: string | null; children: any[] }>;
+    hiddenContextualEdgeCount: number;
+    totalNodesInSlice: number;
+  } | null;
+}): string {
+  const tabs = opts.slices
+    .map(
+      (s) =>
+        `<a class="hybrid-btn${s.slug === opts.selectedSlice ? " hybrid-btn-primary" : ""}" href="/wiki/Special:Graph?slice=${encodeURIComponent(s.slug)}">${escapeHtml(s.name)}</a>`
+    )
+    .join(" ");
+
+  const renderNode = (item: any): string => {
+    const label = item.node.page_slug
+      ? `<a href="${slugToHref(item.node.page_slug)}">${escapeHtml(item.node.display_name)}</a>`
+      : `<strong>${escapeHtml(item.node.display_name)}</strong>`;
+    const edge = item.edge_type_from_parent ? ` <span class="hybrid-badge hybrid-badge-neutral">${escapeHtml(item.edge_type_from_parent)}</span>` : "";
+    const kind = ` <code style="font-size:0.75rem;">${escapeHtml(item.node.entity_kind)}</code>`;
+    const kids = item.children?.length ? `<ul>${item.children.map(renderNode).join("")}</ul>` : "";
+    return `<li>${label}${kind}${edge}${kids}</li>`;
+  };
+
+  return `<article class="mw-body">${pageHeader("Special:Graph", "Multi-Slice Projections")}
+    <p>Browse the same underlying entity graph through different hierarchy slices without duplicating pages.</p>
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin:0.85rem 0;">${tabs}</div>
+    ${
+      opts.tree
+        ? `<p style="font-size:0.85rem;color:var(--color-subtle);">${escapeHtml(opts.tree.slice.description)} &middot; ${opts.tree.totalNodesInSlice} nodes visible &middot; ${opts.tree.hiddenContextualEdgeCount} contextual edges hidden from root tree.</p>
+           <ul>${opts.tree.roots.map(renderNode).join("") || "<li>No tier-1 root anchor nodes registered for this slice yet. Seed nodes via <code>POST /api/v1/graph/nodes</code>.</li>"}</ul>`
+        : "<p>Select a slice to inspect the graph projection.</p>"
+    }
+  </article>`;
+}
+
+export function renderFederationPage(opts: {
+  descriptorUrl: string;
+  peers: Array<{ slug: string; display_name: string; base_url: string; prefix: string; status: string; page_count: number; last_synced_at: string | null }>;
+  handshakes: Array<{ id: string; direction: string; peer_name: string; peer_url: string; proposed_prefix: string; status: string; requester_note: string }>;
+  notifications: Array<{ id: number; title: string; body: string; delivery_channel: string; delivery_status: string; created_at: string }>;
+  tiers: { tier0Inbox: boolean; tier0Webhook: boolean; tier1Relay: boolean; tier1Smtp: boolean; tier2DomainMail: boolean };
+  isAdmin: boolean;
+}): string {
+  const peerRows = opts.peers
+    .map(
+      (p) => `<tr><td><code>${escapeHtml(p.prefix)}:</code></td><td><strong>${escapeHtml(p.display_name)}</strong></td><td><a href="${escapeHtml(p.base_url)}" target="_blank" rel="noopener">${escapeHtml(p.base_url)}</a></td><td><span class="hybrid-badge ${p.status === "active" ? "hybrid-badge-live" : "hybrid-badge-warn"}">${escapeHtml(p.status)}</span></td><td>${p.page_count}</td><td>${escapeHtml(p.last_synced_at?.slice(0, 16) || "never")}</td></tr>`
+    )
+    .join("");
+  const hsRows = opts.handshakes
+    .map(
+      (h) => `<tr><td>${escapeHtml(h.direction)}</td><td>${escapeHtml(h.peer_name)} (<code>${escapeHtml(h.peer_url)}</code>)</td><td><code>${escapeHtml(h.proposed_prefix)}:</code></td><td><span class="hybrid-badge ${h.status === "approved" ? "hybrid-badge-live" : h.status === "pending" ? "hybrid-badge-warn" : "hybrid-badge-danger"}">${escapeHtml(h.status)}</span></td><td>${escapeHtml(h.requester_note)}</td></tr>`
+    )
+    .join("");
+  const nRows = opts.notifications
+    .map(
+      (n) => `<tr><td>${escapeHtml(n.created_at.slice(0, 16).replace("T", " "))}</td><td><strong>${escapeHtml(n.title)}</strong><br><span style="font-size:0.8rem;color:var(--color-subtle);">${escapeHtml(n.body)}</span></td><td><code>${escapeHtml(n.delivery_channel)}</code> (${escapeHtml(n.delivery_status)})</td></tr>`
+    )
+    .join("");
+
+  return `<article class="mw-body">${pageHeader("Special:Federation", "Protocol v1")}
+    <p>Mutual-approval wiki federation lets independent instances (such as <code>antora-wiki</code> and <code>mswiki</code>) share page slug manifests for maintainable interwiki links (<code>[[prefix:Page_Title]]</code>).</p>
+    <p>Local discovery descriptor: <a href="${escapeHtml(opts.descriptorUrl)}" target="_blank" rel="noopener"><code>${escapeHtml(opts.descriptorUrl)}</code></a></p>
+    <h2>Connected Peers (${opts.peers.length})</h2>
+    <table class="wikitable sticky-header" style="width:100%;">
+      <thead><tr><th>Prefix</th><th>Instance</th><th>Base URL</th><th>Status</th><th>Cached slugs</th><th>Last synced</th></tr></thead>
+      <tbody>${peerRows || '<tr><td colspan="6">No federated peers connected yet.</td></tr>'}</tbody>
+    </table>
+    <h2>Zero-DNS Admin Notification Tiers</h2>
+    <ul>
+      <li><strong>Tier 0 In-App Inbox:</strong> ${opts.tiers.tier0Inbox ? "Active" : "Off"} (zero DNS)</li>
+      <li><strong>Tier 0 Webhook (ntfy / Discord / Slack / Gent-Mail):</strong> ${opts.tiers.tier0Webhook ? "Configured" : "Not set (<code>ADMIN_WEBHOOK_URL</code>)"}</li>
+      <li><strong>Tier 1 Zero-DNS Email Relay / SMTP-587:</strong> ${opts.tiers.tier1Relay || opts.tiers.tier1Smtp ? "Configured" : "Not set (<code>FEDERATION_NOTIFY_RELAY_URL</code> / <code>SMTP_URL</code>)"}</li>
+      <li><strong>Tier 2 Official Domain Mail:</strong> ${opts.tiers.tier2DomainMail ? "Configured" : "Not set (<code>MAIL_API_KEY</code> + <code>MAIL_FROM</code>)"}</li>
+    </ul>
+    ${
+      opts.isAdmin
+        ? `<h2>Handshakes</h2>
+           <table class="wikitable sticky-header" style="width:100%;">
+             <thead><tr><th>Direction</th><th>Peer</th><th>Prefix</th><th>Status</th><th>Note</th></tr></thead>
+             <tbody>${hsRows || '<tr><td colspan="5">No handshakes yet.</td></tr>'}</tbody>
+           </table>
+           <h2>Admin Inbox</h2>
+           <table class="wikitable sticky-header" style="width:100%;">
+             <thead><tr><th>When</th><th>Event</th><th>Channel</th></tr></thead>
+             <tbody>${nRows || '<tr><td colspan="3">Inbox is empty.</td></tr>'}</tbody>
+           </table>`
+        : `<p>Sign in as an administrator at <a href="/wiki/Special:Login">Special:Login</a> to review pending federation handshakes and view the admin inbox.</p>`
+    }
+  </article>`;
+}

@@ -20,6 +20,11 @@ export interface WikiEnv {
   S3_PUBLIC_BASE_URL?: string;
   MAIL_API_KEY?: string;
   MAIL_FROM?: string;
+  ADMIN_NOTIFY_EMAIL?: string;
+  ADMIN_WEBHOOK_URL?: string;
+  FEDERATION_NOTIFY_RELAY_URL?: string;
+  FEDERATION_NOTIFY_RELAY_TOKEN?: string;
+  SMTP_URL?: string;
   DB?: D1Database;
   ASSETS?: Fetcher;
 }

@@ -21,6 +21,10 @@ const multiTenantSqlPath = join(appRoot, "migrations/0002_multi_tenant.sql");
 if (existsSync(multiTenantSqlPath)) {
   await adapter.execSchema(readFileSync(multiTenantSqlPath, "utf8"));
 }
+const graphFedSqlPath = join(appRoot, "migrations/0003_graph_provenance_federation.sql");
+if (existsSync(graphFedSqlPath)) {
+  await adapter.execSchema(readFileSync(graphFedSqlPath, "utf8"));
+}
 
 const repo = new WikiRepository(adapter);
 const seeded = await seedWikiDatabase(repo);
@@ -49,6 +53,13 @@ const env: WikiEnv = {
   GITHUB_BACKUP_TOKEN: process.env.GITHUB_BACKUP_TOKEN,
   GITHUB_BACKUP_REPO: process.env.GITHUB_BACKUP_REPO,
   GITHUB_BACKUP_BRANCH: process.env.GITHUB_BACKUP_BRANCH,
+  ADMIN_NOTIFY_EMAIL: process.env.ADMIN_NOTIFY_EMAIL,
+  ADMIN_WEBHOOK_URL: process.env.ADMIN_WEBHOOK_URL,
+  FEDERATION_NOTIFY_RELAY_URL: process.env.FEDERATION_NOTIFY_RELAY_URL,
+  FEDERATION_NOTIFY_RELAY_TOKEN: process.env.FEDERATION_NOTIFY_RELAY_TOKEN,
+  SMTP_URL: process.env.SMTP_URL,
+  MAIL_API_KEY: process.env.MAIL_API_KEY,
+  MAIL_FROM: process.env.MAIL_FROM,
 };
 
 const port = Number(process.env.PORT || 4321);

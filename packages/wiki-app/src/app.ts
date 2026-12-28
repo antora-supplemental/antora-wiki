@@ -28,6 +28,9 @@ import type { WikiEnv } from "./env.js";
 import { buildBackupSnapshot, runGitHubBackup } from "./services/git-backup.js";
 import { fetchAndCompileDesignSystem } from "./services/design-system.js";
 import { buildOnboardingPlan, discoverDomainConnect } from "./services/domain-connect.js";
+import { FederationService } from "./services/federation.js";
+import { GraphRepository } from "./services/graph.js";
+import { AdminNotifier } from "./services/notifier.js";
 import { loadMediaFile, storeMediaFile } from "./services/storage.js";
 import { resolveTenantFromRequest, TenantRepository } from "./services/tenant.js";
 import { renderArticleBody, renderMissingPage } from "./views/article.js";
@@ -39,14 +42,17 @@ import {
   renderAntoraBridge,
   renderApiSandbox,
   renderCategories,
+  renderFederationPage,
+  renderGraphPage,
   renderLoginPage,
   renderRecentChanges,
   renderSettingsPage,
   renderUnifiedSearch,
 } from "./views/special.js";
 
-export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter) {
+export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetchImpl?: typeof fetch }) {
   const app = new Hono<{ Bindings: WikiEnv }>();
+  const externalFetch = opts?.fetchImpl ?? fetch;
 
   const getPublicUrl = (c: { req: { url: string }; env: WikiEnv }) => {
     if (c.env.WIKI_PUBLIC_URL) return c.env.WIKI_PUBLIC_URL.replace(/\/$/, "");
@@ -668,6 +674,335 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter) {
     }
   });
 
+  // --- Wiki Federation Protocol v1 Discovery ---
+  app.get("/.well-known/wiki-federation.json", async (c) => {
+    const db = getDb(c.env);
+    const repo = new WikiRepository(db);
+    const settings = await repo.getSettings();
+    const fed = new FederationService(db);
+    const siteName = c.env.WIKI_SITE_NAME || settings.site_name;
+    return c.json(fed.getWellKnownDescriptor(getPublicUrl(c), siteName, c.req.query("prefix") || undefined));
+  });
+
+  // --- Knowledge Graph & Multi-Slice Projections API ---
+  app.get("/api/v1/graph/slices", async (c) => {
+    const graphRepo = new GraphRepository(getDb(c.env));
+    return c.json({ slices: await graphRepo.listSlices() });
+  });
+
+  app.get("/api/v1/graph/slice/:slug", async (c) => {
+    const graphRepo = new GraphRepository(getDb(c.env));
+    const tree = await graphRepo.getSliceTree(c.req.param("slug"));
+    if (!tree) return c.json({ error: "Slice not found" }, 404);
+    return c.json(tree);
+  });
+
+  app.get("/api/v1/graph/ego/:nodeKey", async (c) => {
+    const graphRepo = new GraphRepository(getDb(c.env));
+    const ego = await graphRepo.getEgoGraph(decodeURIComponent(c.req.param("nodeKey")));
+    if (!ego) return c.json({ error: "Node not found" }, 404);
+    return c.json(ego);
+  });
+
+  app.post("/api/v1/graph/nodes", async (c) => {
+    const db = getDb(c.env);
+    const repo = new WikiRepository(db);
+    const [auth, settings] = await Promise.all([resolveAuth(c.req.raw, db, c.env), repo.getSettings()]);
+    if (!canEdit(auth, settings.edit_policy)) return c.json({ error: "Authentication required" }, 401);
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, any>;
+    if (!body.nodeKey || !body.displayName) return c.json({ error: "nodeKey and displayName are required" }, 400);
+    const graphRepo = new GraphRepository(db);
+    try {
+      const node = await graphRepo.upsertNode({
+        nodeKey: String(body.nodeKey),
+        pageId: body.pageId ? Number(body.pageId) : null,
+        entityKind: (body.entityKind || "concept") as any,
+        displayName: String(body.displayName),
+        summary: body.summary ? String(body.summary) : "",
+        entryPointTier: body.entryPointTier ? Number(body.entryPointTier) : 0,
+        sliceTags: Array.isArray(body.sliceTags) ? body.sliceTags.map(String) : [],
+        metadata: body.metadata && typeof body.metadata === "object" ? body.metadata : {},
+      });
+      return c.json({ node }, 201);
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
+  });
+
+  app.post("/api/v1/graph/edges", async (c) => {
+    const db = getDb(c.env);
+    const repo = new WikiRepository(db);
+    const [auth, settings] = await Promise.all([resolveAuth(c.req.raw, db, c.env), repo.getSettings()]);
+    if (!canEdit(auth, settings.edit_policy)) return c.json({ error: "Authentication required" }, 401);
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, any>;
+    if (!body.fromNodeKey || !body.toNodeKey || !body.edgeType) {
+      return c.json({ error: "fromNodeKey, toNodeKey, and edgeType are required" }, 400);
+    }
+    const graphRepo = new GraphRepository(db);
+    try {
+      const edge = await graphRepo.addEdge({
+        fromNodeKey: String(body.fromNodeKey),
+        toNodeKey: String(body.toNodeKey),
+        edgeType: String(body.edgeType) as any,
+        rootEligible: body.rootEligible !== false,
+        directionality: body.directionality === "bidirectional" ? "bidirectional" : "directed",
+        label: body.label ? String(body.label) : "",
+        weight: body.weight ? Number(body.weight) : 0,
+      });
+      return c.json({ edge }, 201);
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
+  });
+
+  // --- Claim Provenance & Contributor Badges API ---
+  app.get("/api/v1/provenance/claims", async (c) => {
+    const graphRepo = new GraphRepository(getDb(c.env));
+    const claims = await graphRepo.listClaims({
+      pageId: c.req.query("pageId") ? Number(c.req.query("pageId")) : undefined,
+      nodeId: c.req.query("nodeId") ? Number(c.req.query("nodeId")) : undefined,
+      scopeKey: c.req.query("scopeKey") || undefined,
+      limit: c.req.query("limit") ? Number(c.req.query("limit")) : undefined,
+    });
+    return c.json({ claims });
+  });
+
+  app.post("/api/v1/provenance/claims", async (c) => {
+    const db = getDb(c.env);
+    const repo = new WikiRepository(db);
+    const [auth, settings] = await Promise.all([resolveAuth(c.req.raw, db, c.env), repo.getSettings()]);
+    if (!canEdit(auth, settings.edit_policy)) return c.json({ error: "Authentication required" }, 401);
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, any>;
+    if (!body.claimSummary || !body.scopeKey) return c.json({ error: "claimSummary and scopeKey are required" }, 400);
+    const graphRepo = new GraphRepository(db);
+    const claim = await graphRepo.addClaim({
+      pageId: body.pageId ? Number(body.pageId) : null,
+      nodeId: body.nodeId ? Number(body.nodeId) : null,
+      claimSummary: String(body.claimSummary),
+      scopeKey: String(body.scopeKey),
+      scopeLabel: body.scopeLabel ? String(body.scopeLabel) : undefined,
+      verificationStatus: body.verificationStatus || "observed",
+      reproducibleSnippet: body.reproducibleSnippet ? String(body.reproducibleSnippet) : "",
+      sourceUrl: body.sourceUrl ? String(body.sourceUrl) : "",
+      authorName: auth.username,
+      authorTier: body.authorTier || "community",
+      observedAt: body.observedAt ? String(body.observedAt) : undefined,
+    });
+    return c.json({ claim }, 201);
+  });
+
+  app.get("/api/v1/provenance/badges", async (c) => {
+    const graphRepo = new GraphRepository(getDb(c.env));
+    return c.json({ badges: await graphRepo.listBadges(c.req.query("author") || undefined) });
+  });
+
+  app.post("/api/v1/provenance/badges", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth)) return c.json({ error: "Admin required" }, 403);
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, any>;
+    if (!body.authorName || !body.badgeKind || !body.badgeLabel) {
+      return c.json({ error: "authorName, badgeKind, and badgeLabel are required" }, 400);
+    }
+    const graphRepo = new GraphRepository(db);
+    const badge = await graphRepo.upsertBadge({
+      userId: body.userId ? Number(body.userId) : null,
+      authorName: String(body.authorName),
+      badgeKind: body.badgeKind,
+      badgeLabel: String(body.badgeLabel),
+      organization: body.organization ? String(body.organization) : "",
+      reputationScore: body.reputationScore ? Number(body.reputationScore) : 0,
+      verifiedBy: auth.username,
+    });
+    return c.json({ badge }, 201);
+  });
+
+  // --- Wiki Federation Protocol v1 & Admin Notifications API ---
+  app.get("/api/v1/federation/peers", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    const fed = new FederationService(db);
+    return c.json({ peers: await fed.listPeers(isAdmin(auth)) });
+  });
+
+  app.get("/api/v1/federation/handshakes", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth)) return c.json({ error: "Admin required" }, 403);
+    const fed = new FederationService(db);
+    return c.json({ handshakes: await fed.listHandshakes(c.req.query("status") || undefined) });
+  });
+
+  app.post("/api/v1/federation/handshake/request", async (c) => {
+    const db = getDb(c.env);
+    const notifier = new AdminNotifier(db, c.env, externalFetch);
+    const fed = new FederationService(db, notifier);
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, any>;
+    if (!body.peerUrl || !body.proposedPrefix) {
+      return c.json({ error: "peerUrl and proposedPrefix are required" }, 400);
+    }
+    try {
+      const handshake = await fed.receiveInboundHandshake({
+        handshakeId: body.handshakeId ? String(body.handshakeId) : undefined,
+        peerUrl: String(body.peerUrl),
+        peerName: body.peerName ? String(body.peerName) : String(body.peerUrl),
+        proposedPrefix: String(body.proposedPrefix),
+        callbackUrl: body.callbackUrl ? String(body.callbackUrl) : undefined,
+        challengeNonce: body.challengeNonce ? String(body.challengeNonce) : undefined,
+        requesterNote: body.requesterNote ? String(body.requesterNote) : "",
+        reviewUrlBase: `${getPublicUrl(c)}/wiki/Special:Federation`,
+      });
+      return c.json({ ok: true, handshake: { id: handshake.id, status: handshake.status } }, 202);
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
+  });
+
+  app.post("/api/v1/federation/handshake/outbound", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth)) return c.json({ error: "Admin required" }, 403);
+    const repo = new WikiRepository(db);
+    const settings = await repo.getSettings();
+    const fed = new FederationService(db, new AdminNotifier(db, c.env, externalFetch));
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, any>;
+    if (!body.targetPeerUrl) return c.json({ error: "targetPeerUrl is required" }, 400);
+    const siteName = c.env.WIKI_SITE_NAME || settings.site_name;
+    const localPrefix = String(body.localPrefix || siteName.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 12) || "wiki");
+    try {
+      const res = await fed.sendOutboundHandshake({
+        localPublicUrl: getPublicUrl(c),
+        localSiteName: siteName,
+        localPrefix,
+        targetPeerUrl: String(body.targetPeerUrl),
+        proposedPrefixForTarget: body.proposedPrefixForTarget ? String(body.proposedPrefixForTarget) : undefined,
+        note: body.note ? String(body.note) : "",
+        fetchImpl: externalFetch,
+        skipDiscovery: Boolean(body.skipDiscovery),
+      });
+      return c.json(res, 201);
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
+  });
+
+  app.post("/api/v1/federation/handshake/:id/approve", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth)) return c.json({ error: "Admin required" }, 403);
+    const repo = new WikiRepository(db);
+    const settings = await repo.getSettings();
+    const fed = new FederationService(db);
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, any>;
+    const siteName = c.env.WIKI_SITE_NAME || settings.site_name;
+    const localPrefix = String(body.localPrefix || siteName.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 12) || "wiki");
+    try {
+      const res = await fed.approveHandshake({
+        id: c.req.param("id"),
+        adminUser: auth.username,
+        localPublicUrl: getPublicUrl(c),
+        localSiteName: siteName,
+        localPrefix,
+        fetchImpl: externalFetch,
+        skipCallback: Boolean(body.skipCallback),
+      });
+      return c.json(res);
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
+  });
+
+  app.post("/api/v1/federation/handshake/:id/reject", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth)) return c.json({ error: "Admin required" }, 403);
+    const fed = new FederationService(db);
+    const updated = await fed.rejectHandshake(c.req.param("id"), auth.username);
+    if (!updated) return c.json({ error: "Handshake not found" }, 404);
+    return c.json({ handshake: updated });
+  });
+
+  app.post("/api/v1/federation/handshake/complete", async (c) => {
+    const db = getDb(c.env);
+    const fed = new FederationService(db);
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, any>;
+    if (!body.handshakeId || !body.challengeNonce || !body.token) {
+      return c.json({ error: "handshakeId, challengeNonce, and token are required" }, 400);
+    }
+    try {
+      const peer = await fed.completeOutboundHandshake({
+        handshakeId: String(body.handshakeId),
+        challengeNonce: String(body.challengeNonce),
+        peerUrl: String(body.peerUrl || ""),
+        peerName: String(body.peerName || ""),
+        peerPrefix: String(body.peerPrefix || ""),
+        token: String(body.token),
+      });
+      return c.json({ ok: true, peer });
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
+  });
+
+  app.get("/api/v1/federation/manifest", async (c) => {
+    const db = getDb(c.env);
+    const repo = new WikiRepository(db);
+    const graphRepo = new GraphRepository(db);
+    const fed = new FederationService(db);
+    const settings = await repo.getSettings();
+    // Accept either active peer bearer token or open manifest when no private flag is set
+    const authHeader = c.req.header("authorization") || "";
+    if (authHeader.toLowerCase().startsWith("bearer ")) {
+      const tok = authHeader.slice(7).trim();
+      const peer = await fed.verifyPeerToken(tok);
+      const auth = await resolveAuth(c.req.raw, db, c.env);
+      if (!peer && !isAdmin(auth)) {
+        return c.json({ error: "Invalid federation peer token" }, 401);
+      }
+    }
+    return c.json(await fed.buildLocalManifest(repo, graphRepo, getPublicUrl(c), c.env.WIKI_SITE_NAME || settings.site_name));
+  });
+
+  app.post("/api/v1/federation/peers/:slug/sync", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth)) return c.json({ error: "Admin required" }, 403);
+    const fed = new FederationService(db);
+    try {
+      return c.json(await fed.syncPeerManifest(c.req.param("slug"), externalFetch));
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
+  });
+
+  app.delete("/api/v1/federation/peers/:slug", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth)) return c.json({ error: "Admin required" }, 403);
+    const fed = new FederationService(db);
+    const ok = await fed.revokePeer(c.req.param("slug"));
+    if (!ok) return c.json({ error: "Peer not found" }, 404);
+    return c.json({ ok: true });
+  });
+
+  app.get("/api/v1/admin/notifications", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth)) return c.json({ error: "Admin required" }, 403);
+    const notifier = new AdminNotifier(db, c.env, externalFetch);
+    const [notifications, unreadCount] = await Promise.all([notifier.list(), notifier.countUnread()]);
+    return c.json({ notifications, unreadCount, tiers: notifier.configuredTiers() });
+  });
+
+  app.post("/api/v1/admin/notifications/:id/read", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!isAdmin(auth)) return c.json({ error: "Admin required" }, 403);
+    const notifier = new AdminNotifier(db, c.env, externalFetch);
+    await notifier.markRead(Number(c.req.param("id")));
+    return c.json({ ok: true });
+  });
+
   app.post("/api/v1/files", async (c) => {
     const db = getDb(c.env);
     const repo = new WikiRepository(db);
@@ -795,6 +1130,43 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter) {
       if (specialName === "antorabridge") {
         const [manifests, pages, drifted] = await Promise.all([repo.getAntoraManifests(), repo.getAntoraPages(200), repo.getDriftedRefs()]);
         return c.html(await buildPageLayout(c, repo, { title: "Special:AntoraBridge", canonicalPath: "/wiki/Special:AntoraBridge", bodyHtml: renderAntoraBridge({ manifests, pages, drifted }) }));
+      }
+      if (specialName === "federation") {
+        const fed = new FederationService(db);
+        const notifier = new AdminNotifier(db, c.env, externalFetch);
+        const auth = await resolveAuth(c.req.raw, db, c.env);
+        const [peers, handshakes, notifications] = await Promise.all([
+          fed.listPeers(isAdmin(auth)),
+          isAdmin(auth) ? fed.listHandshakes() : Promise.resolve([]),
+          isAdmin(auth) ? notifier.list(20) : Promise.resolve([]),
+        ]);
+        return c.html(
+          await buildPageLayout(c, repo, {
+            title: "Special:Federation",
+            canonicalPath: "/wiki/Special:Federation",
+            bodyHtml: renderFederationPage({
+              descriptorUrl: `${getPublicUrl(c)}/.well-known/wiki-federation.json`,
+              peers,
+              handshakes,
+              notifications,
+              tiers: notifier.configuredTiers(),
+              isAdmin: isAdmin(auth),
+            }),
+          })
+        );
+      }
+      if (specialName === "graph") {
+        const graphRepo = new GraphRepository(db);
+        const slices = await graphRepo.listSlices();
+        const selected = c.req.query("slice") || slices[0]?.slug || "abstraction";
+        const tree = await graphRepo.getSliceTree(selected);
+        return c.html(
+          await buildPageLayout(c, repo, {
+            title: "Special:Graph",
+            canonicalPath: "/wiki/Special:Graph",
+            bodyHtml: renderGraphPage({ slices, selectedSlice: selected, tree }),
+          })
+        );
       }
       if (specialName === "settings" || specialName === "backup") {
         const [settings, backups, tokens, auth] = await Promise.all([

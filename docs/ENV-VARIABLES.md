@@ -25,8 +25,13 @@ Names only. Never store real secret values in Git, documentation, or `.env.examp
 | `S3_ACCESS_KEY_ID` | Secret | No | S3 / B2 application key ID.
 | `S3_SECRET_ACCESS_KEY` | Secret | No | S3 / B2 application secret key.
 | `S3_PUBLIC_BASE_URL` | Runtime | No | Optional CDN/public base URL for served media objects.
-| `MAIL_API_KEY` | Secret | No | Optional outbound transactional email API key for password reset emails.
-| `MAIL_FROM` | Runtime | No | Sender address for outbound password reset emails.
+| `MAIL_API_KEY` | Secret | No | Optional outbound transactional email API key for password reset and Tier-2 admin notifications.
+| `MAIL_FROM` | Runtime | No | Sender address for outbound transactional emails.
+| `ADMIN_NOTIFY_EMAIL` | Runtime | No | Admin email address for federation handshake notifications (Tier 1 relay / Tier 2 domain mail).
+| `ADMIN_WEBHOOK_URL` | Secret | No | Optional Tier-0 zero-DNS webhook endpoint (ntfy.sh, Discord, Slack, or local `gent-mail` bridge).
+| `FEDERATION_NOTIFY_RELAY_URL` | Runtime | No | Optional Tier-1 zero-DNS hosted email relay URL for admin notifications.
+| `FEDERATION_NOTIFY_RELAY_TOKEN` | Secret | No | Optional bearer token for `FEDERATION_NOTIFY_RELAY_URL`.
+| `SMTP_URL` | Secret | No | Optional personal SMTP-587 connection URI for Node server deployments (no DNS records required).
 | `TURSO_DATABASE_URL` | Runtime (Netlify) | No | libSQL/Turso database URL when deploying via `deploy/netlify/`.
 | `TURSO_AUTH_TOKEN` | Secret (Netlify) | No | libSQL/Turso auth token when deploying via `deploy/netlify/`.
 | `ANTORA_WIKI_URL` | CLI / Antora build | No | Target wiki base URL for `antora-wiki` CLI and `wiki-bridge` extension.
