@@ -7,14 +7,20 @@ export function renderEditorBody(opts: {
   baseRevId: number | null;
   section: number;
   canEdit: boolean;
+  editAccess?: "direct" | "pending" | "denied";
   isNew: boolean;
 }): string {
   const parsed = parseTitle(opts.title);
   const readHref = slugToHref(parsed.slug);
+  const access = opts.editAccess ?? (opts.canEdit ? "direct" : "denied");
+  const writable = access === "direct" || access === "pending";
 
-  const authNotice = !opts.canEdit
-    ? `<div class="mw-message-box mw-message-box-warning"><div class="ambox-title">Read-only preview</div><p>Editing requires authentication under the current wiki edit policy. <a href="/wiki/Special:Login">Log in</a> or change the policy in <a href="/wiki/Special:Settings">Special:Settings</a>.</p></div>`
-    : "";
+  const authNotice =
+    access === "denied"
+      ? `<div class="mw-message-box mw-message-box-warning"><div class="ambox-title">Read-only preview</div><p>Editing requires authentication under the current wiki edit policy. <a href="/wiki/Special:Login">Log in</a> or change the policy in <a href="/wiki/Special:Settings">Special:Settings</a>.</p></div>`
+      : access === "pending"
+        ? `<div class="mw-message-box ambox-notice"><div class="ambox-title">Pending Changes Review Mode</div><p>Your edit will be queued in <a href="/wiki/Special:PendingChanges">Special:PendingChanges</a> for quick approval by an organization steward before appearing live.</p></div>`
+        : "";
 
   const models: Array<{ id: ContentModel; label: string }> = [
     { id: "wikitext", label: "MediaWiki Wikitext" },
@@ -60,7 +66,7 @@ export function renderEditorBody(opts: {
       </div>
 
       <div id="mw-editor-panes" class="mw-editor-panes is-split">
-        <textarea id="mw-editor-textarea" class="mw-editor-textarea" spellcheck="true" ${opts.canEdit ? "" : "readonly"}>${escapeHtml(opts.initialContent)}</textarea>
+        <textarea id="mw-editor-textarea" class="mw-editor-textarea" spellcheck="true" ${writable ? "" : "readonly"}>${escapeHtml(opts.initialContent)}</textarea>
         <div id="mw-editor-preview" class="mw-editor-preview mw-parser-output">
           <p style="color:var(--color-subtle)">Live preview loading…</p>
         </div>
@@ -78,7 +84,7 @@ export function renderEditorBody(opts: {
         </label>
         <div style="display:flex;gap:0.45rem;margin-top:1.1rem;">
           <button type="button" class="hybrid-btn" id="mw-show-diff">Show changes</button>
-          <button type="submit" class="hybrid-btn hybrid-btn-primary" id="mw-save-btn" ${opts.canEdit ? "" : "disabled"}>Save page</button>
+          <button type="submit" class="hybrid-btn hybrid-btn-primary" id="mw-save-btn" ${writable ? "" : "disabled"}>${access === "pending" ? "Submit for review" : "Save page"}</button>
         </div>
       </div>
       <div id="mw-edit-status" style="margin-top:0.5rem;font-size:0.85rem;"></div>
@@ -262,6 +268,11 @@ export function renderEditorBody(opts: {
         const data = await res.json();
         if (!res.ok) {
           statusEl.innerHTML = '<span style="color:var(--color-destructive);">Error: ' + (data.error || res.statusText) + '</span>';
+          saveBtn.disabled = false;
+          return;
+        }
+        if (data.queued) {
+          statusEl.innerHTML = '<div class="mw-message-box mw-message-box-success"><p>Submitted for steward review (#' + data.pendingEditId + '). View queue at <a href="/wiki/Special:PendingChanges">Special:PendingChanges</a>.</p></div>';
           saveBtn.disabled = false;
           return;
         }

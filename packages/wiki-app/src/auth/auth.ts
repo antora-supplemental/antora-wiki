@@ -1,11 +1,14 @@
 import type { DbAdapter } from "../db/adapter.js";
 import type { WikiEnv } from "../env.js";
 
+export type UserRole = "admin" | "editor" | "trusted" | "community" | "agent" | "anonymous";
+
 export interface AuthUser {
   id: number | null;
   username: string;
   email: string;
-  role: "admin" | "editor" | "agent" | "anonymous";
+  role: UserRole;
+  provider?: string;
   via: "session" | "bearer" | "bootstrap" | "none";
 }
 
@@ -107,18 +110,27 @@ export async function resolveAuth(req: Request, db: DbAdapter, env: WikiEnv): Pr
   const cookies = parseCookies(req.headers.get("cookie"));
   const sessId = cookies[SESSION_COOKIE];
   if (sessId) {
-    const row = await db.first<{ user_id: number; username: string; email: string; role: string; expires_at: string }>(
-      `SELECT s.user_id, u.username, u.email, u.role, s.expires_at
+    const row = await db.first<{ user_id: number; username: string; email: string; role: string; auth_provider: string; expires_at: string }>(
+      `SELECT s.user_id, u.username, u.email, u.role, u.auth_provider, s.expires_at
        FROM sessions s JOIN users u ON u.id = s.user_id
        WHERE s.id = ?`,
       [sessId]
     );
     if (row && new Date(row.expires_at).getTime() > Date.now()) {
+      const normalizedRole: UserRole =
+        row.role === "admin"
+          ? "admin"
+          : row.role === "trusted"
+            ? "trusted"
+            : row.role === "community"
+              ? "community"
+              : "editor";
       return {
         id: row.user_id,
         username: row.username,
         email: row.email,
-        role: row.role === "admin" ? "admin" : "editor",
+        role: normalizedRole,
+        provider: row.auth_provider || "local",
         via: "session",
       };
     }
@@ -176,9 +188,44 @@ export async function consumePasswordResetToken(db: DbAdapter, rawToken: string,
   return true;
 }
 
+export type EditAccess = "direct" | "pending" | "denied";
+
+export function normalizeEditPolicy(raw: string): "members-only" | "moderated-community" | "github-authenticated" | "open" {
+  switch ((raw || "").trim().toLowerCase()) {
+    case "open":
+      return "open";
+    case "github-authenticated":
+      return "github-authenticated";
+    case "moderated-community":
+      return "moderated-community";
+    case "members-only":
+    case "auth-required":
+    default:
+      return "members-only";
+  }
+}
+
+export function getEditAccess(auth: AuthUser, editPolicy: string): EditAccess {
+  const policy = normalizeEditPolicy(editPolicy);
+  if (auth.role === "admin" || auth.role === "agent" || auth.role === "editor" || auth.role === "trusted") {
+    return "direct";
+  }
+  if (policy === "open") return "direct";
+  if (policy === "github-authenticated") {
+    return auth.via !== "none" ? "direct" : "denied";
+  }
+  if (policy === "moderated-community") {
+    return auth.via !== "none" ? "pending" : "denied";
+  }
+  return "denied";
+}
+
 export function canEdit(auth: AuthUser, editPolicy: string): boolean {
-  if (auth.via !== "none") return true;
-  return editPolicy === "open";
+  return getEditAccess(auth, editPolicy) !== "denied";
+}
+
+export function canReviewPending(auth: AuthUser): boolean {
+  return auth.role === "admin" || auth.role === "editor" || auth.role === "trusted" || auth.role === "agent";
 }
 
 export function isAdmin(auth: AuthUser): boolean {

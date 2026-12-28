@@ -939,4 +939,109 @@ export class WikiRepository {
        ORDER BY p.namespace ASC, p.slug ASC`
     );
   }
+
+  async createPendingEdit(input: {
+    title: string;
+    content: string;
+    contentModel?: ContentModel;
+    baseRevId?: number | null;
+    summary?: string;
+    authorName: string;
+    authorId?: number | null;
+    authorProvider?: string;
+  }): Promise<PendingEditRow> {
+    const parsed = parseTitle(input.title);
+    const now = new Date().toISOString();
+    const res = await this.db.execute(
+      `INSERT INTO pending_edits (page_slug, full_title, content_model, proposed_content, base_rev_id, summary, author_name, author_id, author_provider, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
+      [
+        parsed.slug,
+        parsed.fullTitle,
+        input.contentModel || "wikitext",
+        input.content,
+        input.baseRevId ?? null,
+        (input.summary || "").slice(0, 500),
+        input.authorName || "Community",
+        input.authorId ?? null,
+        input.authorProvider || "local",
+        now,
+      ]
+    );
+    const row = await this.getPendingEdit(res.lastInsertRowid);
+    if (!row) throw new Error("Failed to read created pending edit");
+    return row;
+  }
+
+  async getPendingEdit(id: number): Promise<PendingEditRow | null> {
+    return this.db.first<PendingEditRow>("SELECT * FROM pending_edits WHERE id = ?", [id]);
+  }
+
+  async listPendingEdits(status?: string, limit = 100): Promise<PendingEditRow[]> {
+    if (status) {
+      return this.db.query<PendingEditRow>(
+        "SELECT * FROM pending_edits WHERE status = ? ORDER BY created_at DESC LIMIT ?",
+        [status, limit]
+      );
+    }
+    return this.db.query<PendingEditRow>(
+      "SELECT * FROM pending_edits ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END, created_at DESC LIMIT ?",
+      [limit]
+    );
+  }
+
+  async countPendingEdits(): Promise<number> {
+    const row = await this.db.first<{ c: number }>("SELECT COUNT(*) AS c FROM pending_edits WHERE status = 'pending'");
+    return Number(row?.c ?? 0);
+  }
+
+  async approvePendingEdit(id: number, reviewer: string, note = ""): Promise<{ pending: PendingEditRow; savedRevId: number } | null> {
+    const pending = await this.getPendingEdit(id);
+    if (!pending || pending.status !== "pending") return null;
+    const saved = await this.savePage({
+      title: pending.full_title,
+      content: pending.proposed_content,
+      contentModel: pending.content_model as ContentModel,
+      summary: `${pending.summary || "Community edit"} (reviewed by ${reviewer})`,
+      authorName: pending.author_name,
+      authorId: pending.author_id,
+      sourceKind: "human",
+    });
+    const now = new Date().toISOString();
+    await this.db.execute(
+      `UPDATE pending_edits SET status = 'approved', reviewed_by = ?, review_note = ?, reviewed_at = ? WHERE id = ?`,
+      [reviewer, note.slice(0, 500), now, id]
+    );
+    const updated = await this.getPendingEdit(id);
+    return { pending: updated!, savedRevId: saved.revision.id };
+  }
+
+  async rejectPendingEdit(id: number, reviewer: string, note = ""): Promise<PendingEditRow | null> {
+    const pending = await this.getPendingEdit(id);
+    if (!pending || pending.status !== "pending") return null;
+    const now = new Date().toISOString();
+    await this.db.execute(
+      `UPDATE pending_edits SET status = 'rejected', reviewed_by = ?, review_note = ?, reviewed_at = ? WHERE id = ?`,
+      [reviewer, note.slice(0, 500), now, id]
+    );
+    return this.getPendingEdit(id);
+  }
+}
+
+export interface PendingEditRow {
+  id: number;
+  page_slug: string;
+  full_title: string;
+  content_model: string;
+  proposed_content: string;
+  base_rev_id: number | null;
+  summary: string;
+  author_name: string;
+  author_id: number | null;
+  author_provider: string;
+  status: string;
+  reviewed_by: string | null;
+  review_note: string;
+  reviewed_at: string | null;
+  created_at: string;
 }

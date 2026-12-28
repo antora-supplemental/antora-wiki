@@ -1,0 +1,41 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "devcentr-wiki",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "account_id": "1b6eebdcb1b4ca0746c6f1690a30ce94",
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "wiki.devcentr.org", "custom_domain": true }
+  ],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "devcentr-wiki-db",
+      "database_id": "44a63200-f15f-4141-b878-be6ddbb5ed55",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": {
+    "crons": ["0 * * * *"]
+  },
+  "vars": {
+    "WIKI_SITE_NAME": "DevCentr Wiki",
+    "WIKI_PUBLIC_URL": "https://wiki.devcentr.org",
+    "HYBRID_DOCS_URL": "https://docs.devcentr.org",
+    "WIKI_THEME_PRESET": "devcentr",
+    "WIKI_ORG_KEY": "devcentr",
+    "WIKI_ORG_NAME": "DevCentr",
+    "WIKI_ORG_URL": "https://devcentr.org",
+    "WIKI_SEED_PROFILE": "devcentr",
+    "OIDC_REQUIRED_GROUP": "github:github.com:dev-centr"
+  },
+  "observability": {
+    "enabled": true
+  }
+}

@@ -597,11 +597,81 @@ This namespace mirrors MediaWiki's threaded Talk discussions. Add replies below 
   },
 ];
 
-export async function seedWikiDatabase(repo: WikiRepository): Promise<{ seededTemplates: number; seededPages: number }> {
+const DEVCENTR_PAGES: SeedEntry[] = [
+  {
+    title: "Template:Hybrid_navbox",
+    summary: "Seed DevCentr Hybrid Wiki navbox",
+    content: `<noinclude>Bottom navigation bar for core DevCentr Wiki pages.</noinclude><includeonly><div class="navbox"><div class="navbox-title">DevCentr Living Reference Wiki</div><div class="navbox-body">[[Main_Page|Main Page]] &middot; [[Reference:Notable_Web_UI_Designs|Web UI Designs]] &middot; [[Reference:GPU_API_Lookup|GPU API Lookup]] &middot; [[Reference:Package_Registries|Package Registries]] &middot; [[Reference:Windows_PATH_Truncation|Windows PATH]] &middot; [[Reference:Agent_Tool_Protocols|Agent Protocols]] &middot; [[Reference:Email_Provider_Comparison|Email Providers]] &middot; [[Special:AntoraBridge|Antora Bridge]] &middot; [[Special:Settings|Settings &amp; Backup]]</div></div></includeonly>`,
+  },
+  {
+    title: "Main_Page",
+    summary: "Seed DevCentr Hybrid Wiki main page",
+    content: `{{Infobox_software
+|name=DevCentr Wiki
+|developer=Ryan Johnson / DevCentr
+|version=0.1.0
+|runtime=Cloudflare Workers + Node 24
+|storage=Cloudflare D1 (SQLite FTS5) + Scheduled Git Backup
+|license=MPL-2.0
+|website=[https://wiki.devcentr.org wiki.devcentr.org]
+}}
+
+'''Welcome to the DevCentr Living Reference Wiki''' — a MediaWiki Vector 2022–inspired hybrid companion to [https://docs.devcentr.org docs.devcentr.org] (and the private member site [https://team.docs.devcentr.org team.docs.devcentr.org]).
+
+Fast-changing developer reference tables, catalogs, vendor matrices, and curated lists live here in sub-20ms SQLite/D1 storage for rapid hand-editing and agent automation, while normative product specs, tutorials, and changelogs stay deterministic inside Git-backed '''Antora 3''' docs.
+
+{{Antora_sync_box}}
+
+<div class="mw-portal-grid">
+<div class="mw-portal-box">
+<h3>Core Reference</h3>
+<ul>
+<li>[[Special:AllPages|Browse All Pages]] &middot; [[Special:Categories|Categories]]</li>
+<li>[[Project:MediaWiki_Sticky_Headers_Patch|Sticky Table Headers Patch (T42763)]]</li>
+<li>[[Help:Contents|Help &amp; Templates Index]]</li>
+</ul>
+</div>
+<div class="mw-portal-box">
+<h3>Docs ↔ Wiki Bridge</h3>
+<ul>
+<li>[[Special:AntoraBridge|Antora Bridge &amp; Drift Queue]]</li>
+<li>[[Special:Search|Unified Search (Wiki + Docs)]]</li>
+<li>[[Special:PendingChanges|Pending Changes Review Queue]]</li>
+</ul>
+</div>
+<div class="mw-portal-box">
+<h3>Operations &amp; API</h3>
+<ul>
+<li>[[Special:Settings|Settings, Edit Policy &amp; Git Backups]]</li>
+<li>[[Special:ApiSandbox|REST &amp; Action API Sandbox]]</li>
+<li>[[Special:RecentChanges|Recent Changes]] &middot; [[Talk:Main_Page|Talk:Main Page]]</li>
+</ul>
+</div>
+</div>
+
+{{Hybrid_navbox}}
+[[Category:Reference]]
+[[Category:DevCentr]]`,
+  },
+  {
+    title: "Talk:Main_Page",
+    summary: "Seed DevCentr Talk:Main_Page",
+    content: `== Welcome to Talk:Main_Page ==
+Use this discussion page to coordinate reference migrations from <code>docs.devcentr.org</code> / <code>general-knowledge</code> into the live DevCentr Wiki.
+
+[[Category:Discussion]]`,
+  },
+];
+
+export async function seedWikiDatabase(
+  repo: WikiRepository,
+  profile: "antora-supplemental" | "devcentr" = "antora-supplemental"
+): Promise<{ seededTemplates: number; seededPages: number; profile: string }> {
   let seededTemplates = 0;
   let seededPages = 0;
 
   for (const tpl of TEMPLATES) {
+    if (profile === "devcentr" && tpl.title === "Template:Hybrid_navbox") continue;
     const existing = await repo.getPageByTitle(tpl.title);
     if (!existing) {
       await repo.savePage({
@@ -617,7 +687,16 @@ export async function seedWikiDatabase(repo: WikiRepository): Promise<{ seededTe
     }
   }
 
-  for (const page of PAGES) {
+  const targetPages =
+    profile === "devcentr"
+      ? [
+          ...DEVCENTR_PAGES,
+          PAGES.find((p) => p.title === "Help:Contents")!,
+          PAGES.find((p) => p.title === "Project:MediaWiki_Sticky_Headers_Patch")!,
+        ]
+      : PAGES;
+
+  for (const page of targetPages) {
     const existing = await repo.getPageByTitle(page.title);
     if (!existing) {
       await repo.savePage({
@@ -633,9 +712,8 @@ export async function seedWikiDatabase(repo: WikiRepository): Promise<{ seededTe
     }
   }
 
-  // Only run second link-resolution pass when fresh pages were seeded (keeps /admin/seed idempotent)
   if (seededPages > 0 || seededTemplates > 0) {
-    for (const page of PAGES) {
+    for (const page of targetPages) {
       await repo.savePage({
         title: page.title,
         content: page.content,
@@ -648,5 +726,5 @@ export async function seedWikiDatabase(repo: WikiRepository): Promise<{ seededTe
     }
   }
 
-  return { seededTemplates, seededPages };
+  return { seededTemplates, seededPages, profile };
 }

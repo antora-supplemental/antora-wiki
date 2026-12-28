@@ -5,6 +5,14 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { setSharedBridgeState, normalizeSlug } = require("./asciidoc-wiki-macros.js");
 
+function escapeHtml(s) {
+  return String(s || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function extractArticleParts(fullHtml) {
   const articleMatch = fullHtml.match(/<article[^>]*class="[^"]*doc[^"]*"[^>]*>([\s\S]*?)<\/article>/i);
   const body = articleMatch ? articleMatch[1] : fullHtml;
@@ -20,12 +28,10 @@ function extractArticleParts(fullHtml) {
     const sectionBody = m[4].replace(/<\/div>\s*$/i, "").trim();
     headings.push({ id, text: headingText, level });
     sections[id] = `<h${level} id="${id}">${m[3]}</h${level}>\n${sectionBody}`;
-    // Also expose normalized slug alias (strips leading Asciidoctor `_` and converts `_` -> `-`)
     const norm = id.replace(/^_+/, "").replace(/_/g, "-");
     if (norm && !sections[norm]) sections[norm] = sections[id];
   }
 
-  // Also grab Antora sect1 containers for richer section transclusion
   const sect1Re = /<div class="sect1">[\s\S]*?<h2 id="([^"]+)">([\s\S]*?)<\/h2>\s*<div class="sectionbody">([\s\S]*?)<\/div>\s*<\/div>/gi;
   while ((m = sect1Re.exec(body)) !== null) {
     const id = m[1];
@@ -34,27 +40,46 @@ function extractArticleParts(fullHtml) {
     if (norm) sections[norm] = m[3].trim();
   }
 
-  const plainText = body.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  const plainText = body
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   return { bodyHtml: body, headings, sections, plainText };
 }
 
-function readSharedShellAsset(relPath) {
-  const candidate = path.resolve(__dirname, "../../shared-shell", relPath);
-  if (fs.existsSync(candidate)) return fs.readFileSync(candidate);
+function readAsset(relPath) {
+  // Check standalone bundled assets first (for external GitHub installs), then workspace shared-shell
+  const localCandidate = path.resolve(__dirname, "../assets", relPath);
+  if (fs.existsSync(localCandidate)) return fs.readFileSync(localCandidate);
+  const sharedCandidate = path.resolve(__dirname, "../../shared-shell", relPath);
+  if (fs.existsSync(sharedCandidate)) return fs.readFileSync(sharedCandidate);
   return null;
 }
 
 function register(context, { config = {} } = {}) {
   const logger = context.getLogger ? context.getLogger("@antora-supplemental/wiki-bridge") : console;
   const wikiUrl = String(config.wikiUrl || process.env.ANTORA_WIKI_URL || "https://wiki.antora-supplemental.org").replace(/\/$/, "");
+  const wikiTitle = String(config.wikiTitle || "Companion Wiki");
+  const wikiLabel = String(config.wikiLabel || "Wiki");
   const missingTargetPolicy = config.missingTargetPolicy === "strict" ? "strict" : "loose";
+  const privateDocs = Boolean(config.privateDocs);
+  const exportManifest = config.exportManifest !== undefined ? Boolean(config.exportManifest) : !privateDocs;
+  const injectNavbarButton = config.injectNavbarButton !== false;
+  const injectFooterEntry = config.injectFooterEntry !== false;
+  const injectBanner = Boolean(config.injectBanner);
+  const injectStickyTables = config.injectStickyTables !== false;
   const injectShell = config.injectHybridShell !== false;
-  const syncOnPublish = Boolean(config.syncOnPublish);
+  const syncOnPublish = privateDocs ? false : Boolean(config.syncOnPublish);
   const slugMap = new Map();
   let latestManifest = null;
 
+  if (privateDocs && config.syncOnPublish) {
+    logger.info("[wiki-bridge] privateDocs: true — ignoring syncOnPublish so private pages never leak to the public wiki.");
+  }
+
   context.on("playbookBuilt", async ({ playbook }) => {
-    // 1. Load live wiki slug registry (graceful offline fallback)
     try {
       const slugUrl = `${wikiUrl}/api/v1/slugs`;
       const ctrl = new AbortController();
@@ -76,11 +101,10 @@ function register(context, { config = {} } = {}) {
         }
         logger.info(`Loaded ${slugMap.size} wiki slugs from snapshot ${config.slugSnapshotFile}`);
       } else {
-        logger.info(`Wiki slug registry unreachable; wiki: macros will emit stable /w/redirect links.`);
+        logger.info("Wiki slug registry unreachable; wiki: macros will emit stable /w/redirect links.");
       }
     }
 
-    // Register Asciidoctor macros via string module path (Antora 3 canonical API)
     setSharedBridgeState({ wikiUrl, slugMap, missingTargetPolicy, logger });
     const macroModulePath = require.resolve("./asciidoc-wiki-macros.js");
     playbook.asciidoc = playbook.asciidoc || {};
@@ -88,25 +112,33 @@ function register(context, { config = {} } = {}) {
     if (!existing.includes(macroModulePath)) {
       playbook.asciidoc.extensions = [...existing, macroModulePath];
     }
-    logger.info(`[wiki-bridge] Ready (${slugMap.size} wiki slugs indexed for ${wikiUrl}).`);
+    logger.info(
+      `[wiki-bridge] Ready (${slugMap.size} wiki slugs for ${wikiUrl}; mode=${privateDocs ? "private-docs-consumer" : "public-bridge"}).`
+    );
   });
 
   context.on("uiLoaded", ({ uiCatalog }) => {
     if (!injectShell || !uiCatalog) return;
-    const assets = [
-      { rel: "css/hybrid-shell.css", out: "css/hybrid-shell.css" },
-      { rel: "css/sticky-tables.css", out: "css/sticky-tables.css" },
-      { rel: "js/sticky-tables.js", out: "js/sticky-tables.js" },
-    ];
+    const assets = [{ rel: "css/wiki-bridge-chrome.css", out: "css/wiki-bridge-chrome.css" }];
+    if (injectBanner) {
+      assets.push({ rel: "css/hybrid-shell.css", out: "css/hybrid-shell.css" });
+    }
+    if (injectStickyTables) {
+      assets.push(
+        { rel: "css/sticky-tables.css", out: "css/sticky-tables.css" },
+        { rel: "js/sticky-tables.js", out: "js/sticky-tables.js" }
+      );
+    }
     for (const a of assets) {
-      const buf = readSharedShellAsset(a.rel);
+      const buf = readAsset(a.rel);
       if (!buf) continue;
-      if (!uiCatalog.findByType("asset").some((f) => f.path === a.out)) {
+      const outPath = path.posix.join("_", a.out);
+      if (!uiCatalog.findByType("asset").some((f) => f.path === a.out || (f.out && f.out.path === outPath))) {
         uiCatalog.addFile({
           type: "asset",
           path: a.out,
           contents: buf,
-          out: { path: path.posix.join("_", a.out) },
+          out: { path: outPath },
         });
       }
     }
@@ -115,28 +147,84 @@ function register(context, { config = {} } = {}) {
   context.on("pagesComposed", ({ contentCatalog, playbook }) => {
     if (!injectShell) return;
     const pages = contentCatalog.getPages((p) => Boolean(p.out && p.contents));
-    const docsTitle = playbook.site?.title || "Antora Docs";
-    const stripHtml = `<div class="hybrid-docs-strip" role="region" aria-label="Companion Wiki bridge"><span><span class="hybrid-badge hybrid-badge-docs">Antora 3 Docs</span> ${docsTitle} &middot; Normative Git-backed specs</span><a href="${wikiUrl}/wiki/Main_Page" target="_blank" rel="noopener">Open Live Companion Wiki &rarr;</a></div>`;
+    const docsTitle = (playbook.site && playbook.site.title) || "Antora Docs";
+    const safeWikiUrl = escapeHtml(wikiUrl);
+    const safeWikiTitle = escapeHtml(wikiTitle);
+    const safeWikiLabel = escapeHtml(wikiLabel);
+
+    const navbarBtnHtml =
+      `\n        <a class="navbar-item hybrid-nav-wiki-btn" data-wiki-bridge="navbar" href="${safeWikiUrl}/wiki/Main_Page" rel="noopener" title="Open ${safeWikiTitle} (companion live wiki)" aria-label="Open ${safeWikiTitle}">` +
+      `<svg class="hybrid-nav-wiki-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>` +
+      `<span>${safeWikiLabel}</span></a>`;
+
+    const footerNote = privateDocs
+      ? "(private docs &rarr; public wiki bridge)"
+      : "(cooperative docs &harr; wiki bridge)";
+    const footerBlockHtml =
+      `\n  <div class="footer-related hybrid-footer-wiki" data-wiki-bridge="footer" aria-label="Companion Wiki">` +
+      `\n    <p class="footer-related-label">Companion Wiki</p>` +
+      `\n    <p class="footer-related-links">` +
+      `\n      <a href="${safeWikiUrl}/wiki/Main_Page" rel="noopener">${safeWikiTitle}</a>` +
+      `\n      &middot; <a href="${safeWikiUrl}/wiki/Special:RecentChanges" rel="noopener">Recent changes</a>` +
+      `\n      &middot; <a href="${safeWikiUrl}/wiki/Special:Search" rel="noopener">Unified search</a>` +
+      `\n      <span class="hybrid-footer-wiki-note">${footerNote}</span>` +
+      `\n    </p>` +
+      `\n  </div>`;
+
+    const stripHtml = `<div class="hybrid-docs-strip" role="region" aria-label="Companion Wiki bridge"><span><span class="hybrid-badge hybrid-badge-docs">Antora 3 Docs</span> ${escapeHtml(docsTitle)} &middot; Normative Git-backed specs</span><a href="${safeWikiUrl}/wiki/Main_Page" rel="noopener">Open ${safeWikiTitle} &rarr;</a></div>`;
 
     for (const page of pages) {
       let html = page.contents.toString("utf8");
-      if (!html.includes("hybrid-shell.css")) {
-        const uiRel = page.pub?.url ? path.posix.relative(path.posix.dirname(page.pub.url), "/_").replace(/\\/g, "/") : "_";
-        const basePrefix = uiRel.startsWith(".") ? uiRel : uiRel || "_";
-        const headInject = `<link rel="stylesheet" href="${basePrefix}/css/hybrid-shell.css" />\n<link rel="stylesheet" href="${basePrefix}/css/sticky-tables.css" />\n`;
-        const jsInject = `<script src="${basePrefix}/js/sticky-tables.js"></script>\n`;
+      const uiRel = page.pub && page.pub.url
+        ? path.posix.relative(path.posix.dirname(page.pub.url), "/_").replace(/\\/g, "/")
+        : "_";
+      const basePrefix = uiRel.startsWith(".") ? uiRel : uiRel || "_";
+
+      if (!html.includes("wiki-bridge-chrome.css") && html.includes("</head>")) {
+        let headInject = `<link rel="stylesheet" href="${basePrefix}/css/wiki-bridge-chrome.css" />\n`;
+        if (injectBanner) headInject += `<link rel="stylesheet" href="${basePrefix}/css/hybrid-shell.css" />\n`;
+        if (injectStickyTables && !html.includes("sticky-tables.css")) {
+          headInject += `<link rel="stylesheet" href="${basePrefix}/css/sticky-tables.css" />\n`;
+        }
         html = html.replace("</head>", `${headInject}</head>`);
-        html = html.replace("</body>", `${jsInject}</body>`);
       }
-      if (!html.includes("hybrid-docs-strip") && /<body[^>]*>/i.test(html)) {
+
+      if (injectStickyTables && !html.includes("sticky-tables.js") && html.includes("</body>")) {
+        html = html.replace("</body>", `<script src="${basePrefix}/js/sticky-tables.js" defer></script>\n</body>`);
+      }
+
+      // Force-inject cooperative Wiki button in the top bar right actions
+      if (injectNavbarButton && !html.includes('data-wiki-bridge="navbar"')) {
+        if (/<div\b[^>]*class="[^"]*\bnavbar-end\b[^"]*"[^>]*>/i.test(html)) {
+          html = html.replace(/(<div\b[^>]*class="[^"]*\bnavbar-end\b[^"]*"[^>]*>)/i, `$1${navbarBtnHtml}`);
+        } else if (/<nav\b[^>]*class="[^"]*\bnavbar\b[^"]*"[^>]*>[\s\S]*?<\/nav>/i.test(html)) {
+          html = html.replace(/(<nav\b[^>]*class="[^"]*\bnavbar\b[^"]*"[^>]*>[\s\S]*?)(<\/nav>)/i, `$1${navbarBtnHtml}$2`);
+        }
+      }
+
+      // Force-inject cooperative Wiki entry strictly inside site <footer class="footer"> (never doc-zone)
+      if (injectFooterEntry && !html.includes('data-wiki-bridge="footer"')) {
+        const footerRe = /(<footer\b[^>]*\bclass="(?:[^"]*\s)?footer(?:\s[^"]*)?"[^>]*>)/i;
+        if (footerRe.test(html)) {
+          html = html.replace(footerRe, `$1${footerBlockHtml}`);
+        }
+      }
+
+      if (injectBanner && !html.includes("hybrid-docs-strip") && /<body[^>]*>/i.test(html)) {
         html = html.replace(/(<body[^>]*>)/i, `$1\n${stripHtml}`);
       }
+
       page.contents = Buffer.from(html, "utf8");
     }
   });
 
   context.on("beforePublish", ({ contentCatalog, siteCatalog, playbook }) => {
-    const siteUrl = String(playbook.site?.url || "https://docs.antora-supplemental.org").replace(/\/$/, "");
+    if (!exportManifest) {
+      logger.info("[wiki-bridge] exportManifest disabled (privateDocs mode) — skipping manifest/fragment emission.");
+      return;
+    }
+
+    const siteUrl = String((playbook.site && playbook.site.url) || "https://docs.antora-supplemental.org").replace(/\/$/, "");
     const pages = contentCatalog.getPages((p) => Boolean(p.out && p.contents));
     const manifestPages = [];
     const searchChunks = [];
@@ -148,10 +236,10 @@ function register(context, { config = {} } = {}) {
       const mod = src.module || "ROOT";
       const relPath = src.relative || src.basename || "index.adoc";
       const coord = `${ver}@${comp}:${mod}:${relPath}`;
-      const urlPath = page.pub?.url || "/";
+      const urlPath = (page.pub && page.pub.url) || "/";
       const fullUrl = `${siteUrl}${urlPath}`;
       const html = page.contents.toString("utf8");
-      const title = (page.asciidoc?.doctitle || src.stem || relPath).replace(/<[^>]+>/g, "").trim();
+      const title = ((page.asciidoc && page.asciidoc.doctitle) || src.stem || relPath).replace(/<[^>]+>/g, "").trim();
       const extracted = extractArticleParts(html);
 
       const pageEntry = {
@@ -177,10 +265,14 @@ function register(context, { config = {} } = {}) {
       });
     }
 
-    const digest = crypto.createHash("sha256").update(JSON.stringify(manifestPages.map((p) => [p.coord, p.plainText]))).digest("hex").slice(0, 16);
+    const digest = crypto
+      .createHash("sha256")
+      .update(JSON.stringify(manifestPages.map((p) => [p.coord, p.plainText])))
+      .digest("hex")
+      .slice(0, 16);
     latestManifest = {
       manifestVersion: `sha256:${digest}`,
-      siteTitle: playbook.site?.title || "Antora Docs",
+      siteTitle: (playbook.site && playbook.site.title) || "Antora Docs",
       siteUrl,
       antoraVersion: "3.1.x",
       generatedAt: new Date().toISOString(),
@@ -200,7 +292,7 @@ function register(context, { config = {} } = {}) {
   });
 
   context.on("sitePublished", async () => {
-    if (!syncOnPublish || !latestManifest) return;
+    if (privateDocs || !syncOnPublish || !latestManifest) return;
     const token = config.apiToken || process.env.ANTORA_WIKI_TOKEN;
     if (!token) {
       logger.warn("syncOnPublish enabled but ANTORA_WIKI_TOKEN is not set — skipping live ingest.");
@@ -220,7 +312,7 @@ function register(context, { config = {} } = {}) {
         return;
       }
       const data = await res.json();
-      logger.info(`Synced manifest ${data.manifestVersion} (${data.pageCount} pages; ${data.driftedRefs?.length || 0} drifted refs).`);
+      logger.info(`Synced manifest ${data.manifestVersion} (${data.pageCount} pages; ${data.driftedRefs ? data.driftedRefs.length : 0} drifted refs).`);
     } catch (err) {
       logger.warn(`Wiki ingest failed: ${err.message}`);
     }

@@ -20,6 +20,13 @@
   --hybrid-accent-hover: var(--valentus-accent-hover, var(--cs-accent-hover, #0f766e));
   --hybrid-accent-soft: var(--valentus-accent-soft, var(--cs-accent-soft, rgba(18, 114, 102, 0.08)));
   --hybrid-accent-ring: rgba(18, 114, 102, 0.28);
+  --hybrid-brand-grad: linear-gradient(135deg, var(--hybrid-accent), var(--hybrid-accent-hover));
+  --hybrid-brand-fg: #ffffff;
+  --hybrid-btn-primary-bg: var(--hybrid-accent);
+  --hybrid-btn-primary-hover-bg: var(--hybrid-accent-hover);
+  --hybrid-btn-primary-fg: #ffffff;
+  --hybrid-switcher-active-bg: var(--hybrid-elevated);
+  --hybrid-switcher-active-fg: var(--hybrid-accent);
   --hybrid-code-bg: var(--cs-code-bg, #151a24);
   --hybrid-code-fg: var(--cs-code-fg, #e8ecf2);
 
@@ -59,6 +66,13 @@ html.skin-theme-clientpref-night {
   --hybrid-accent-hover: var(--valentus-accent-hover, var(--cs-accent-hover, #5eead4));
   --hybrid-accent-soft: var(--valentus-accent-soft, var(--cs-accent-soft, rgba(45, 212, 191, 0.13)));
   --hybrid-accent-ring: rgba(45, 212, 191, 0.32);
+  --hybrid-brand-grad: linear-gradient(135deg, var(--hybrid-accent), var(--hybrid-accent-hover));
+  --hybrid-brand-fg: #06211e;
+  --hybrid-btn-primary-bg: var(--hybrid-accent);
+  --hybrid-btn-primary-hover-bg: var(--hybrid-accent-hover);
+  --hybrid-btn-primary-fg: #05201c;
+  --hybrid-switcher-active-bg: #1f2d3d;
+  --hybrid-switcher-active-fg: var(--hybrid-accent-hover);
   --hybrid-code-bg: var(--cs-code-bg, #080b10);
   --hybrid-code-fg: var(--cs-code-fg, #e8ecf2);
   --hybrid-shadow-frame: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 10px 30px rgba(0, 0, 0, 0.35);
@@ -136,8 +150,8 @@ body.valentus-body-host,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, var(--hybrid-accent), #0d9488);
-  color: #ffffff;
+  background: var(--hybrid-brand-grad, linear-gradient(135deg, var(--hybrid-accent), var(--hybrid-accent-hover)));
+  color: var(--hybrid-brand-fg, #ffffff);
   font-family: var(--hybrid-font-serif);
   font-weight: 700;
   font-size: 0.95rem;
@@ -147,8 +161,8 @@ body.valentus-body-host,
 
 html.dark-theme .hybrid-brand-mark,
 html.skin-theme-clientpref-night .hybrid-brand-mark {
-  background: linear-gradient(135deg, #14b8a6, #2dd4bf);
-  color: #06211e;
+  background: var(--hybrid-brand-grad, linear-gradient(135deg, var(--hybrid-accent), var(--hybrid-accent-hover)));
+  color: var(--hybrid-brand-fg, #06211e);
 }
 
 .hybrid-brand-sub {
@@ -369,43 +383,43 @@ html.skin-theme-clientpref-night .hybrid-brand-mark {
 }
 
 .hybrid-btn-primary {
-  background: var(--hybrid-accent);
-  border-color: var(--hybrid-accent);
-  color: #ffffff;
+  background: var(--hybrid-btn-primary-bg, var(--hybrid-accent));
+  border-color: var(--hybrid-btn-primary-bg, var(--hybrid-accent));
+  color: var(--hybrid-btn-primary-fg, #ffffff);
 }
 
 .hybrid-btn-primary:hover {
-  background: var(--hybrid-accent-hover);
-  border-color: var(--hybrid-accent-hover);
-  color: #ffffff;
+  background: var(--hybrid-btn-primary-hover-bg, var(--hybrid-accent-hover));
+  border-color: var(--hybrid-btn-primary-hover-bg, var(--hybrid-accent-hover));
+  color: var(--hybrid-btn-primary-fg, #ffffff);
 }
 
 html.dark-theme .hybrid-btn,
 html.skin-theme-clientpref-night .hybrid-btn {
   color: #f1f5f9;
-  background: #1e293b;
-  border-color: rgba(255, 255, 255, 0.16);
+  background: var(--hybrid-surface-subtle, #1e293b);
+  border-color: var(--hybrid-border-strong, rgba(255, 255, 255, 0.16));
 }
 
 html.dark-theme .hybrid-btn:hover,
 html.skin-theme-clientpref-night .hybrid-btn:hover {
-  background: #273449;
+  background: var(--background-color-interactive--hover, #273449);
   color: #ffffff;
 }
 
 html.dark-theme .hybrid-btn-primary,
 html.skin-theme-clientpref-night .hybrid-btn-primary {
-  background: #2dd4bf;
-  border-color: #2dd4bf;
-  color: #05201c !important;
+  background: var(--hybrid-btn-primary-bg, var(--hybrid-accent));
+  border-color: var(--hybrid-btn-primary-bg, var(--hybrid-accent));
+  color: var(--hybrid-btn-primary-fg, #05201c) !important;
   font-weight: 700;
 }
 
 html.dark-theme .hybrid-btn-primary:hover,
 html.skin-theme-clientpref-night .hybrid-btn-primary:hover {
-  background: #5eead4;
-  border-color: #5eead4;
-  color: #041513 !important;
+  background: var(--hybrid-btn-primary-hover-bg, var(--hybrid-accent-hover));
+  border-color: var(--hybrid-btn-primary-hover-bg, var(--hybrid-accent-hover));
+  color: var(--hybrid-btn-primary-fg, #041513) !important;
 }
 
 html.dark-theme .hybrid-icon-btn,
@@ -429,8 +443,8 @@ html.skin-theme-clientpref-night .hybrid-icon-btn:hover {
 
 html.dark-theme .hybrid-switcher-link.is-active,
 html.skin-theme-clientpref-night .hybrid-switcher-link.is-active {
-  background: #1f2d3d;
-  color: #5eead4;
+  background: var(--hybrid-switcher-active-bg, #1f2d3d);
+  color: var(--hybrid-switcher-active-fg, var(--hybrid-accent-hover));
 }
 
 html.dark-theme .hybrid-kbd,

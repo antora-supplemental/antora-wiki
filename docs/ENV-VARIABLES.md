@@ -10,6 +10,11 @@ Names only. Never store real secret values in Git, documentation, or `.env.examp
 | `WIKI_PUBLIC_URL` | Runtime | No | Canonical public origin for `/sitemap.xml`, JSON-LD, and OIDC callbacks.
 | `HYBRID_DOCS_URL` | Runtime | No | Linked Antora 3 docs site URL shown in the shared Hybrid switcher.
 | `WIKI_CATALOG_URL` | Runtime | No | Read-only shared catalog snapshot URL (default `https://registry.antora-supplemental.org/api/catalog/v1/snapshot?target=wiki`).
+| `WIKI_THEME_PRESET` | Runtime | No | Built-in visual palette preset (`antora-supplemental` botanical leaf green or `devcentr` slate & teal).
+| `WIKI_ORG_KEY` | Runtime | No | Org identifier controlling partner-org footer links (`antora-supplemental` or `devcentr`).
+| `WIKI_ORG_NAME` | Runtime | No | Organization name emitted in Schema.org JSON-LD.
+| `WIKI_ORG_URL` | Runtime | No | Organization canonical URL emitted in Schema.org JSON-LD.
+| `WIKI_SEED_PROFILE` | Runtime | No | Seed content profile (`antora-supplemental` or `devcentr`).
 | `SESSION_SECRET` | Secret | Yes (prod) | HMAC key for signing session cookies and reset tokens.
 | `WIKI_API_TOKEN` | Secret | No | Bootstrap Bearer API token for remote CLI/agent automation (`antora-wiki`, Antora `syncOnPublish`).
 | `ADMIN_BOOTSTRAP_USERNAME` | Runtime | No | Initial admin username if bootstrapping via script/env.
@@ -17,6 +22,7 @@ Names only. Never store real secret values in Git, documentation, or `.env.examp
 | `OIDC_ISSUER` | Runtime | No | OIDC issuer URL (e.g., `https://login.devcentr.org`).
 | `OIDC_CLIENT_ID` | Runtime | No | OIDC relying-party client identifier.
 | `OIDC_CLIENT_SECRET` | Secret | No | OIDC relying-party client secret.
+| `OIDC_REQUIRED_GROUP` | Runtime | No | Optional OIDC `groups` claim value granting direct `editor` access (e.g., `github:github.com:antora-supplemental`). Non-matching OIDC users receive `community` role.
 | `GITHUB_BACKUP_TOKEN` | Secret | No | GitHub PAT or App token (`contents: write`) for scheduled/manual atomic Git backups.
 | `GITHUB_BACKUP_REPO` | Runtime | No | Target backup repository (`owner/repo`). Configurable in `Special:Settings`.
 | `GITHUB_BACKUP_BRANCH` | Runtime | No | Target backup branch (default `main`). Configurable in `Special:Settings`.

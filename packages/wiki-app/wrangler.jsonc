@@ -27,7 +27,13 @@
   "vars": {
     "WIKI_SITE_NAME": "Antora Supplemental Wiki",
     "WIKI_PUBLIC_URL": "https://wiki.antora-supplemental.org",
-    "HYBRID_DOCS_URL": "https://docs.antora-supplemental.org"
+    "HYBRID_DOCS_URL": "https://docs.antora-supplemental.org",
+    "WIKI_THEME_PRESET": "antora-supplemental",
+    "WIKI_ORG_KEY": "antora-supplemental",
+    "WIKI_ORG_NAME": "antora-supplemental",
+    "WIKI_ORG_URL": "https://antora-supplemental.org/",
+    "WIKI_SEED_PROFILE": "antora-supplemental",
+    "OIDC_REQUIRED_GROUP": "github:github.com:antora-supplemental"
   },
   "observability": {
     "enabled": true

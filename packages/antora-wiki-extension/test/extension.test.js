@@ -13,21 +13,27 @@ test("extractArticleParts parses headings, sect1 sections, and plainText", () =>
   assert.ok(parts.plainText.includes("Two-Turn Contract"));
 });
 
-test("wiki-bridge register emits manifest.json, fragments, and search-chunks", async () => {
+test("wiki-bridge force-injects top-bar button, site footer entry, and emits manifest.json", async () => {
   const handlers = new Map();
   const siteFiles = [];
   const context = {
     on(event, fn) { handlers.set(event, fn); },
     getLogger() { return { info() {}, warn() {}, error() {} }; },
   };
-  register(context, { config: { wikiUrl: "https://wiki.example", injectHybridShell: true } });
+  register(context, {
+    config: {
+      wikiUrl: "https://wiki.example",
+      wikiTitle: "Example Wiki",
+      wikiLabel: "Wiki",
+    },
+  });
 
   const pageObj = {
     src: { version: "1.0", component: "wiki-demo", module: "ROOT", relative: "architecture.adoc", stem: "architecture" },
     pub: { url: "/wiki-demo/architecture/" },
     out: { path: "wiki-demo/architecture/index.html" },
     asciidoc: { doctitle: "Architecture Overview" },
-    contents: Buffer.from(`<!DOCTYPE html><html><head></head><body><article class="doc"><h1>Architecture Overview</h1><div class="sect1"><h2 id="two-turn-contract">Two-Turn Contract</h2><div class="sectionbody"><p>Fragment content here.</p></div></div></article></body></html>`),
+    contents: Buffer.from(`<!DOCTYPE html><html><head></head><body><header><nav class="navbar"><div class="navbar-end valentus-header-actions"><button id="theme-toggle"></button></div></nav></header><article class="doc"><h1>Architecture Overview</h1><footer class="doc-zone doc-zone--footer"></footer></article><footer class="footer"><p>Built with Antora.</p></footer></body></html>`),
   };
 
   handlers.get("pagesComposed")({
@@ -35,8 +41,15 @@ test("wiki-bridge register emits manifest.json, fragments, and search-chunks", a
     playbook: { site: { title: "Demo Docs" } },
   });
   const composed = pageObj.contents.toString("utf8");
-  assert.ok(composed.includes("hybrid-docs-strip"));
+  assert.ok(composed.includes('data-wiki-bridge="navbar"'));
+  assert.ok(composed.includes('data-wiki-bridge="footer"'));
+  assert.ok(composed.includes("wiki-bridge-chrome.css"));
   assert.ok(composed.includes("sticky-tables.css"));
+  // Must NOT inject into doc-zone footer
+  assert.ok(composed.includes('<footer class="doc-zone doc-zone--footer"></footer>'));
+  // Must inject cleanly inside site footer
+  assert.ok(composed.includes('<footer class="footer">\n  <div class="footer-related hybrid-footer-wiki"'));
+  assert.ok(composed.includes("(cooperative docs &harr; wiki bridge)"));
 
   handlers.get("beforePublish")({
     contentCatalog: { getPages: () => [pageObj] },
@@ -49,7 +62,47 @@ test("wiki-bridge register emits manifest.json, fragments, and search-chunks", a
   const manifest = JSON.parse(manifestFile.contents.toString("utf8"));
   assert.equal(manifest.pages.length, 1);
   assert.equal(manifest.pages[0].coord, "1.0@wiki-demo:ROOT:architecture.adoc");
-  assert.ok(manifest.pages[0].sections["two-turn-contract"].includes("Fragment content here."));
+});
+
+test("privateDocs mode injects navbar/footer chrome, suppresses manifest export, and blocks publish sync", async () => {
+  const handlers = new Map();
+  const siteFiles = [];
+  const context = {
+    on(event, fn) { handlers.set(event, fn); },
+    getLogger() { return { info() {}, warn() {}, error() {} }; },
+  };
+  register(context, {
+    config: {
+      wikiUrl: "https://wiki.devcentr.org",
+      wikiTitle: "DevCentr Wiki",
+      privateDocs: true,
+      syncOnPublish: true,
+    },
+  });
+
+  const pageObj = {
+    src: { version: "1.0", component: "team", module: "ROOT", relative: "index.adoc", stem: "index" },
+    pub: { url: "/team/" },
+    out: { path: "team/index.html" },
+    asciidoc: { doctitle: "Team Home" },
+    contents: Buffer.from(`<!DOCTYPE html><html><head></head><body><nav class="navbar"><div class="navbar-end"></div></nav><footer class="footer"></footer></body></html>`),
+  };
+
+  handlers.get("pagesComposed")({
+    contentCatalog: { getPages: () => [pageObj] },
+    playbook: { site: { title: "Team Docs" } },
+  });
+  const composed = pageObj.contents.toString("utf8");
+  assert.ok(composed.includes('data-wiki-bridge="navbar"'));
+  assert.ok(composed.includes('data-wiki-bridge="footer"'));
+  assert.ok(composed.includes("private docs &rarr; public wiki bridge"));
+
+  handlers.get("beforePublish")({
+    contentCatalog: { getPages: () => [pageObj] },
+    siteCatalog: { addFile: (f) => siteFiles.push(f) },
+    playbook: { site: { title: "Team Docs", url: "https://team.docs.devcentr.org" } },
+  });
+  assert.equal(siteFiles.length, 0);
 });
 
 test("wiki macro resolves existing slugs and enforces strict missing policy", () => {

@@ -3,6 +3,11 @@ export interface WikiEnv {
   WIKI_PUBLIC_URL?: string;
   HYBRID_DOCS_URL?: string;
   WIKI_CATALOG_URL?: string;
+  WIKI_THEME_PRESET?: string;
+  WIKI_ORG_KEY?: string;
+  WIKI_ORG_NAME?: string;
+  WIKI_ORG_URL?: string;
+  WIKI_SEED_PROFILE?: string;
   SESSION_SECRET?: string;
   WIKI_API_TOKEN?: string;
   ADMIN_BOOTSTRAP_USERNAME?: string;
@@ -10,6 +15,7 @@ export interface WikiEnv {
   OIDC_ISSUER?: string;
   OIDC_CLIENT_ID?: string;
   OIDC_CLIENT_SECRET?: string;
+  OIDC_REQUIRED_GROUP?: string;
   GITHUB_BACKUP_TOKEN?: string;
   GITHUB_BACKUP_REPO?: string;
   GITHUB_BACKUP_BRANCH?: string;

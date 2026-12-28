@@ -11,16 +11,19 @@ import {
 import {
   buildSessionCookie,
   canEdit,
+  canReviewPending,
   clearSessionCookie,
   consumePasswordResetToken,
   createApiToken,
   createPasswordResetToken,
   createSession,
+  getEditAccess,
   hashPassword,
   isAdmin,
   resolveAuth,
   verifyPassword,
 } from "./auth/auth.js";
+import { completeOidcCallback, startOidcLogin } from "./auth/oidc.js";
 import type { DbAdapter } from "./db/adapter.js";
 import { WikiRepository, type AntoraManifestInput } from "./db/repository.js";
 import { seedWikiDatabase } from "./db/seed.js";
@@ -39,6 +42,7 @@ import { GraphRepository } from "./services/graph.js";
 import { AdminNotifier } from "./services/notifier.js";
 import { loadMediaFile, storeMediaFile } from "./services/storage.js";
 import { resolveTenantFromRequest, TenantRepository } from "./services/tenant.js";
+import { getPartnerOrgLinks, getThemePresetCss } from "./services/theme-presets.js";
 import { renderArticleBody, renderMissingPage } from "./views/article.js";
 import { renderEditorBody } from "./views/editor.js";
 import { renderDiffBody, renderHistoryBody } from "./views/history.js";
@@ -51,6 +55,7 @@ import {
   renderFederationPage,
   renderGraphPage,
   renderLoginPage,
+  renderPendingChangesPage,
   renderRecentChanges,
   renderSettingsPage,
   renderUnifiedSearch,
@@ -85,11 +90,12 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
   ) => {
     const db = getDb(c.env);
     const tenantRepo = new TenantRepository(db);
-    const [settings, treePages, auth, resolvedTenant] = await Promise.all([
+    const [settings, treePages, auth, resolvedTenant, pendingCount] = await Promise.all([
       repo.getSettings(),
       repo.getAllPages({ limit: 200 }),
       resolveAuth(c.req.raw, db, c.env),
       resolveTenantFromRequest(c.req.raw, tenantRepo).catch(() => null),
+      repo.countPendingEdits().catch(() => 0),
     ]);
     return renderLayout({
       title: opts.title,
@@ -103,7 +109,12 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
       treePages,
       currentSlug: opts.currentSlug,
       pageStyles: opts.pageStyles,
+      themePresetCss: getThemePresetCss(c.env.WIKI_THEME_PRESET),
       tenantDesignSystemCss: resolvedTenant?.tenant.design_system_css_cache || undefined,
+      orgName: c.env.WIKI_ORG_NAME || "antora-supplemental",
+      orgUrl: c.env.WIKI_ORG_URL || "https://antora-supplemental.org/",
+      partnerLinks: getPartnerOrgLinks(c.env.WIKI_ORG_KEY),
+      pendingCount,
       description: opts.description,
       isContentPage: opts.isContentPage,
       breadcrumbs: opts.breadcrumbs,
@@ -218,6 +229,66 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
   app.post("/special/logout", async (c) => {
     c.header("Set-Cookie", clearSessionCookie(isHttps(c)));
     return c.redirect("/wiki/Main_Page", 302);
+  });
+
+  // --- OIDC AUTHORIZATION CODE + PKCE ---
+  app.get("/auth/oidc/start", async (c) => {
+    const db = getDb(c.env);
+    try {
+      const callbackUrl = `${getPublicUrl(c)}/auth/oidc/callback`;
+      const returnTo = c.req.query("returnTo") || "/wiki/Main_Page";
+      const target = await startOidcLogin(db, c.env, callbackUrl, returnTo, externalFetch);
+      return c.redirect(target, 302);
+    } catch (err) {
+      return c.redirect(
+        "/wiki/Special:Login?error=" + encodeURIComponent(err instanceof Error ? err.message : String(err)),
+        302
+      );
+    }
+  });
+
+  app.get("/auth/oidc/callback", async (c) => {
+    const db = getDb(c.env);
+    const code = c.req.query("code") || "";
+    const state = c.req.query("state") || "";
+    if (!code || !state) {
+      return c.redirect("/wiki/Special:Login?error=" + encodeURIComponent("Missing OIDC code or state."), 302);
+    }
+    try {
+      const callbackUrl = `${getPublicUrl(c)}/auth/oidc/callback`;
+      const result = await completeOidcCallback(db, c.env, { code, state, callbackUrl }, externalFetch);
+      const sess = await createSession(db, result.userId);
+      c.header("Set-Cookie", buildSessionCookie(sess, isHttps(c)));
+      return c.redirect(result.returnTo || "/wiki/Main_Page", 302);
+    } catch (err) {
+      return c.redirect(
+        "/wiki/Special:Login?error=" + encodeURIComponent(err instanceof Error ? err.message : String(err)),
+        302
+      );
+    }
+  });
+
+  // --- PENDING CHANGES MODERATION QUEUE ---
+  app.post("/special/pending/:id/approve", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!canReviewPending(auth)) return c.text("Steward/editor role required", 403);
+    const fd = await c.req.parseBody();
+    const repo = new WikiRepository(db);
+    const res = await repo.approvePendingEdit(Number(c.req.param("id")), auth.username, String(fd.note || ""));
+    if (!res) return c.redirect("/wiki/Special:PendingChanges?flash=" + encodeURIComponent("Pending edit not found or already reviewed."), 302);
+    return c.redirect("/wiki/Special:PendingChanges?flash=" + encodeURIComponent(`Approved & published ${res.pending.full_title} (rev #${res.savedRevId}).`), 302);
+  });
+
+  app.post("/special/pending/:id/reject", async (c) => {
+    const db = getDb(c.env);
+    const auth = await resolveAuth(c.req.raw, db, c.env);
+    if (!canReviewPending(auth)) return c.text("Steward/editor role required", 403);
+    const fd = await c.req.parseBody();
+    const repo = new WikiRepository(db);
+    const res = await repo.rejectPendingEdit(Number(c.req.param("id")), auth.username, String(fd.note || ""));
+    if (!res) return c.redirect("/wiki/Special:PendingChanges?flash=" + encodeURIComponent("Pending edit not found or already reviewed."), 302);
+    return c.redirect("/wiki/Special:PendingChanges?flash=" + encodeURIComponent(`Rejected pending edit #${res.id} for ${res.full_title}.`), 302);
   });
 
   app.post("/special/login/reset-request", async (c) => {
@@ -349,7 +420,8 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
     const db = getDb(c.env);
     const repo = new WikiRepository(db);
     const [auth, settings] = await Promise.all([resolveAuth(c.req.raw, db, c.env), repo.getSettings()]);
-    if (!canEdit(auth, settings.edit_policy)) return c.json({ error: "Authentication required" }, 401);
+    const access = getEditAccess(auth, settings.edit_policy);
+    if (access === "denied") return c.json({ error: "Authentication or org membership required" }, 401);
     const body = (await c.req.json()) as {
       title?: string;
       content: string;
@@ -360,6 +432,28 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
       section?: number;
     };
     const rawTitle = body.title || decodeURIComponent(c.req.param("title"));
+    if (access === "pending") {
+      const pending = await repo.createPendingEdit({
+        title: rawTitle,
+        content: body.content ?? "",
+        contentModel: body.contentModel,
+        baseRevId: body.baseRevId,
+        summary: body.summary || "",
+        authorName: auth.username,
+        authorId: auth.id,
+        authorProvider: auth.provider || "oidc",
+      });
+      return c.json(
+        {
+          queued: true,
+          pendingEditId: pending.id,
+          title: pending.full_title,
+          slug: pending.page_slug,
+          message: "Edit submitted for steward review (Special:PendingChanges).",
+        },
+        202
+      );
+    }
     const saved = await repo.savePage({
       title: rawTitle,
       content: body.content ?? "",
@@ -581,7 +675,10 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
     const auth = await resolveAuth(c.req.raw, db, c.env);
     if (!isAdmin(auth)) return c.json({ error: "Admin required" }, 403);
     const repo = new WikiRepository(db);
-    return c.json(await seedWikiDatabase(repo));
+    const body = (await c.req.json().catch(() => ({}))) as { profile?: string };
+    const profileRaw = (body.profile || c.env.WIKI_SEED_PROFILE || "antora-supplemental").toLowerCase();
+    const profile = profileRaw === "devcentr" ? "devcentr" : "antora-supplemental";
+    return c.json(await seedWikiDatabase(repo, profile));
   });
 
   // --- Multi-tenant registry, Domain Connect onboarding, and design-system.kdl sync ---
@@ -1140,13 +1237,25 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
 
     if (action === "edit" && c.req.method === "POST") {
       const [auth, settings] = await Promise.all([resolveAuth(c.req.raw, db, c.env), repo.getSettings()]);
-      if (!canEdit(auth, settings.edit_policy)) return c.json({ error: { code: "permissiondenied", info: "Auth required" } }, 401);
+      const access = getEditAccess(auth, settings.edit_policy);
+      if (access === "denied") return c.json({ error: { code: "permissiondenied", info: "Auth required" } }, 401);
       const body = c.req.header("content-type")?.includes("json")
         ? ((await c.req.json()) as Record<string, string>)
         : ((await c.req.parseBody()) as Record<string, string>);
       const title = String(body.title || "");
       const text = String(body.text || "");
       const summary = String(body.summary || "");
+      if (access === "pending") {
+        const pending = await repo.createPendingEdit({
+          title,
+          content: text,
+          summary,
+          authorName: auth.username,
+          authorId: auth.id,
+          authorProvider: auth.provider || "oidc",
+        });
+        return c.json({ edit: { result: "PendingReview", pendingEditId: pending.id, title: pending.full_title } }, 202);
+      }
       const saved = await repo.savePage({
         title,
         content: text,
@@ -1233,12 +1342,38 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
           })
         );
       }
+      if (specialName === "pendingchanges") {
+        const [rawItems, auth] = await Promise.all([
+          repo.listPendingEdits(undefined, 80),
+          resolveAuth(c.req.raw, db, c.env),
+        ]);
+        const items = await Promise.all(
+          rawItems.map(async (it) => {
+            const existing = await repo.getPageByTitle(it.full_title);
+            const oldText = existing?.latestRevision?.raw_content || "";
+            const diffHtml = renderDiffTable(computeDiff(oldText, it.proposed_content));
+            return { ...it, diffHtml };
+          })
+        );
+        return c.html(
+          await buildPageLayout(c, repo, {
+            title: "Special:PendingChanges",
+            canonicalPath: "/wiki/Special:PendingChanges",
+            bodyHtml: renderPendingChangesPage({
+              items,
+              canReview: canReviewPending(auth),
+              flash: c.req.query("flash"),
+            }),
+          })
+        );
+      }
       if (specialName === "settings" || specialName === "backup") {
-        const [settings, backups, tokens, auth] = await Promise.all([
+        const [settings, backups, tokens, auth, pendingCount] = await Promise.all([
           repo.getSettings(),
           repo.getBackupHistory(25),
           db.query<{ id: number; label: string; token_prefix: string; role: string; last_used_at: string | null; revoked_at: string | null }>("SELECT id, label, token_prefix, role, last_used_at, revoked_at FROM api_tokens ORDER BY id DESC"),
           resolveAuth(c.req.raw, db, c.env),
+          repo.countPendingEdits().catch(() => 0),
         ]);
         return c.html(
           await buildPageLayout(c, repo, {
@@ -1251,6 +1386,9 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
               auth,
               hasGitHubToken: Boolean(c.env.GITHUB_BACKUP_TOKEN),
               hasS3Creds: Boolean(c.env.S3_ACCESS_KEY_ID && c.env.S3_SECRET_ACCESS_KEY),
+              themePreset: c.env.WIKI_THEME_PRESET || "devcentr",
+              envBackupRepo: c.env.GITHUB_BACKUP_REPO || "",
+              pendingCount,
               flash: c.req.query("flash"),
               newToken: c.req.query("newToken"),
             }),
@@ -1342,7 +1480,8 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
       repo.getSettings(),
       resolveAuth(c.req.raw, db, c.env),
     ]);
-    const editable = canEdit(auth, settings.edit_policy);
+    const editAccess = getEditAccess(auth, settings.edit_policy);
+    const editable = editAccess !== "denied";
 
     if (action === "edit") {
       const section = Number(c.req.query("section") || 0);
@@ -1358,6 +1497,7 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
         baseRevId: found?.page.latest_rev_id ?? null,
         section,
         canEdit: editable,
+        editAccess,
         isNew: !found,
       });
       return c.html(await buildPageLayout(c, repo, { title: `Editing ${parsed.fullTitle}`, canonicalPath: slugToHref(parsed.slug), currentSlug: parsed.slug, bodyHtml }));

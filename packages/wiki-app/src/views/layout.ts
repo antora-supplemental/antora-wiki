@@ -19,7 +19,12 @@ export interface LayoutOptions {
   treePages?: TreeItem[];
   currentSlug?: string;
   pageStyles?: string[];
+  themePresetCss?: string;
   tenantDesignSystemCss?: string;
+  orgName?: string;
+  orgUrl?: string;
+  partnerLinks?: Array<{ name: string; url: string }>;
+  pendingCount?: number;
   description?: string;
   schemaType?: "WebSite" | "TechArticle" | "Article";
   breadcrumbs?: Array<{ name: string; url: string }>;
@@ -74,8 +79,8 @@ export function renderLayout(opts: LayoutOptions): string {
   const schemaGraph: Record<string, unknown>[] = [
     {
       "@type": "Organization",
-      name: "antora-supplemental",
-      url: "https://antora-supplemental.org/",
+      name: opts.orgName || "antora-supplemental",
+      url: opts.orgUrl || "https://antora-supplemental.org/",
     },
     {
       "@type": "WebSite",
@@ -122,9 +127,23 @@ export function renderLayout(opts: LayoutOptions): string {
   const customStyles = (opts.pageStyles || []).length
     ? `<style>${(opts.pageStyles || []).join("\n")}</style>`
     : "";
+  const presetStyle = opts.themePresetCss
+    ? `<style data-wiki-theme-preset>${opts.themePresetCss}</style>`
+    : "";
   const tenantStyle = opts.tenantDesignSystemCss
     ? `<style data-tenant-design-system>${opts.tenantDesignSystemCss}</style>`
     : "";
+  const partnerHtml = (opts.partnerLinks && opts.partnerLinks.length
+    ? opts.partnerLinks
+    : [
+        { name: "DevCentr", url: "https://devcentr.org" },
+        { name: "FreeCLI", url: "https://freecli.github.io/" },
+        { name: "dlang-supplemental", url: "https://github.com/dlang-supplemental" },
+      ]
+  )
+    .map((p) => `<a href="${escapeHtml(p.url)}" rel="noopener">${escapeHtml(p.name)}</a>`)
+    .join("\n        ");
+  const pendingBadge = opts.pendingCount && opts.pendingCount > 0 ? ` (${opts.pendingCount})` : "";
 
   const authControl =
     opts.auth.via !== "none"
@@ -172,6 +191,7 @@ export function renderLayout(opts: LayoutOptions): string {
   <link rel="stylesheet" href="/assets/shell/css/mediawiki-vector2022.css" />
   <link rel="stylesheet" href="/assets/shell/css/sticky-tables.css" />
   <script type="application/ld+json">${jsonLd}</script>
+  ${presetStyle}
   ${tenantStyle}
   ${customStyles}
   ${opts.extraHead || ""}
@@ -227,6 +247,7 @@ export function renderLayout(opts: LayoutOptions): string {
                 <div class="mw-tree-ns-title">Special</div>
                 <ul class="mw-tree-list">
                   <li><a href="/wiki/Special:RecentChanges">Recent changes</a></li>
+                  <li><a href="/wiki/Special:PendingChanges">Pending changes${pendingBadge}</a></li>
                   <li><a href="/wiki/Special:AllPages">All pages</a></li>
                   <li><a href="/wiki/Special:Categories">Categories</a></li>
                   <li><a href="/wiki/Special:AntoraBridge">Antora Bridge</a></li>
@@ -278,6 +299,7 @@ export function renderLayout(opts: LayoutOptions): string {
               <h2 class="vector-rail-heading">Tools</h2>
               <ul class="vector-tools-list">
                 <li><a href="/wiki/Special:RecentChanges">Recent changes</a></li>
+                <li><a href="/wiki/Special:PendingChanges">Pending changes${pendingBadge}</a></li>
                 <li><a href="/wiki/Special:AllPages">All pages</a></li>
                 <li><a href="/wiki/Special:Categories">Categories</a></li>
                 <li><a href="/wiki/Special:Random">Random page</a></li>
@@ -309,9 +331,7 @@ export function renderLayout(opts: LayoutOptions): string {
     <div>
       <p class="hybrid-footer-related-label">Related organizations</p>
       <div class="hybrid-footer-links">
-        <a href="https://devcentr.org" rel="noopener">DevCentr</a>
-        <a href="https://freecli.org" rel="noopener">FreeCLI</a>
-        <a href="https://github.com/dlang-supplemental" rel="noopener">dlang-supplemental</a>
+        ${partnerHtml}
       </div>
     </div>
   </footer>

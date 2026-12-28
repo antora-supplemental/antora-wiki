@@ -1,0 +1,129 @@
+/*
+ * @antora-supplemental/wiki-bridge injected chrome for Antora 3 docs sites.
+ * Lightweight, conflict-free styling harmonized with Valentus v4 / Default UI tokens.
+ */
+
+.hybrid-nav-wiki-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  height: 2rem;
+  padding: 0 0.68rem;
+  margin-right: 0.35rem;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--valentus-accent, var(--cs-accent, #127266)) 36%, var(--valentus-border, rgba(127, 127, 127, 0.32)));
+  background: var(--valentus-accent-soft, rgba(18, 114, 102, 0.1));
+  color: var(--valentus-header-bar-fg, var(--valentus-ink, inherit)) !important;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none !important;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.hybrid-nav-wiki-btn:hover {
+  background: var(--valentus-accent, var(--cs-accent, #127266));
+  border-color: var(--valentus-accent, var(--cs-accent, #127266));
+  color: #ffffff !important;
+  text-decoration: none !important;
+}
+
+html.dark-theme .hybrid-nav-wiki-btn:hover {
+  color: #0b1412 !important;
+}
+
+.hybrid-nav-wiki-btn:focus-visible {
+  outline: 2px solid var(--valentus-accent, var(--cs-accent, #127266));
+  outline-offset: 2px;
+}
+
+.hybrid-nav-wiki-icon {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+}
+
+.hybrid-footer-wiki {
+  margin-bottom: 0.6rem;
+}
+
+.hybrid-footer-wiki-note {
+  margin-left: 0.35rem;
+  font-size: 0.88em;
+  opacity: 0.78;
+}
+
+/* Inline wiki: macro link */
+a.mw-wiki-xref {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.04rem 0.36rem;
+  border-radius: 4px;
+  background: var(--valentus-accent-soft, rgba(18, 114, 102, 0.1));
+  border: 1px solid color-mix(in srgb, var(--valentus-accent, var(--cs-accent, #127266)) 28%, transparent);
+  color: var(--valentus-accent, var(--cs-accent, #127266));
+  font-weight: 500;
+  text-decoration: none;
+}
+
+a.mw-wiki-xref:hover {
+  text-decoration: underline;
+}
+
+a.mw-wiki-xref.is-pending {
+  opacity: 0.88;
+  border-style: dashed;
+}
+
+.mw-wiki-badge {
+  font-size: 0.68em;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.88;
+}
+
+/* Block wiki-callout:: macro */
+.mw-wiki-callout,
+.hybrid-wiki-callout {
+  margin: 1rem 0;
+  padding: 0.85rem 1rem;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--valentus-accent, var(--cs-accent, #127266)) 30%, var(--valentus-border, rgba(127, 127, 127, 0.28)));
+  border-left: 4px solid var(--valentus-accent, var(--cs-accent, #127266));
+  background: var(--valentus-accent-soft, rgba(18, 114, 102, 0.08));
+}
+
+.mw-wiki-callout-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.mw-wiki-callout-body {
+  font-size: 0.9em;
+  opacity: 0.92;
+  margin-top: 0.2rem;
+}
+
+@media (max-width: 640px) {
+  .hybrid-nav-wiki-btn {
+    padding: 0 0.45rem;
+    margin-right: 0.2rem;
+  }
+  .hybrid-nav-wiki-btn span {
+    display: none;
+  }
+}
+
+@media print {
+  .hybrid-nav-wiki-btn,
+  .hybrid-footer-wiki {
+    display: none !important;
+  }
+}

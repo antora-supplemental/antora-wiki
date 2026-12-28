@@ -139,10 +139,19 @@ export function renderSettingsPage(opts: {
   auth: AuthUser;
   hasGitHubToken: boolean;
   hasS3Creds: boolean;
+  themePreset?: string;
+  envBackupRepo?: string;
+  pendingCount?: number;
   flash?: string;
   newToken?: string;
 }): string {
   const s = opts.settings;
+  const effectivePolicy =
+    s.edit_policy === "auth-required" ? "members-only" : s.edit_policy || "members-only";
+  const effectiveBackupRepo = (s.backup_repo || opts.envBackupRepo || "").trim();
+  const exampleRepo = (opts.themePreset || "").toLowerCase().includes("devcentr")
+    ? "dev-centr/wiki-backups"
+    : "antora-supplemental/wiki-backups";
   const bRows = opts.backups
     .map(
       (b) => `<tr><td>${escapeHtml(b.created_at.slice(0, 16).replace("T", " "))}</td><td>${escapeHtml(b.trigger_kind)}</td><td><span class="hybrid-badge ${b.status === "ok" ? "hybrid-badge-live" : b.status === "skipped" ? "hybrid-badge-warn" : "hybrid-badge-danger"}">${escapeHtml(b.status)}</span></td><td>${b.page_count}</td><td><code>${escapeHtml(b.commit_sha?.slice(0, 8) || "—")}</code></td><td>${escapeHtml(b.message)}</td></tr>`
@@ -180,8 +189,10 @@ export function renderSettingsPage(opts: {
         </label>
         <label style="display:grid;gap:0.2rem;"><span>Edit policy</span>
           <select class="mw-select" name="edit_policy" ${canAdmin ? "" : "disabled"}>
-            <option value="auth-required"${s.edit_policy !== "open" ? " selected" : ""}>Authenticated users &amp; API tokens</option>
-            <option value="open"${s.edit_policy === "open" ? " selected" : ""}>Open wiki (anyone can edit)</option>
+            <option value="members-only"${effectivePolicy === "members-only" ? " selected" : ""}>Members only (org members, local accounts &amp; API tokens)</option>
+            <option value="moderated-community"${effectivePolicy === "moderated-community" ? " selected" : ""}>Moderated community (org stewards live; public OIDC/GitHub edits reviewed)</option>
+            <option value="github-authenticated"${effectivePolicy === "github-authenticated" ? " selected" : ""}>Any signed-in user (local or OIDC/GitHub)</option>
+            <option value="open"${effectivePolicy === "open" ? " selected" : ""}>Open wiki (anyone, including anonymous visitors)</option>
           </select>
         </label>
       </div>
@@ -196,10 +207,12 @@ export function renderSettingsPage(opts: {
         <label style="display:grid;gap:0.2rem;"><span>Backup branch</span><input class="mw-input" name="backup_branch" value="${escapeHtml(s.backup_branch)}" ${canAdmin ? "" : "disabled"} /></label>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
-        <label style="display:grid;gap:0.2rem;"><span>GitHub backup repo (<code>owner/repo</code>)</span><input class="mw-input" name="backup_repo" placeholder="antora-supplemental/wiki-backups" value="${escapeHtml(s.backup_repo)}" ${canAdmin ? "" : "disabled"} /></label>
+        <label style="display:grid;gap:0.2rem;"><span>GitHub backup repo (<code>owner/repo</code>)</span><input class="mw-input" name="backup_repo" placeholder="Example: ${escapeHtml(exampleRepo)}" value="${escapeHtml(s.backup_repo)}" ${canAdmin ? "" : "disabled"} /><span style="font-size:0.76rem;color:var(--color-subtle);">${effectiveBackupRepo ? `Active target: <strong>${escapeHtml(effectiveBackupRepo)}</strong>` : "<strong>Unconfigured (empty):</strong> placeholder text is an example only — type <code>owner/repo</code> and click Save settings."}</span></label>
         <label style="display:grid;gap:0.2rem;"><span>Repo path prefix</span><input class="mw-input" name="backup_path_prefix" value="${escapeHtml(s.backup_path_prefix)}" ${canAdmin ? "" : "disabled"} /></label>
       </div>
       <p style="margin:0;font-size:0.82rem;color:var(--color-subtle);">
+        Theme preset: <strong>${escapeHtml(opts.themePreset || "devcentr")}</strong> &middot;
+        Pending review queue: <a href="/wiki/Special:PendingChanges"><strong>${opts.pendingCount ?? 0} pending</strong></a> &middot;
         <code>GITHUB_BACKUP_TOKEN</code> secret: <strong>${opts.hasGitHubToken ? "Configured" : "Not set"}</strong> &middot;
         Backblaze B2 / S3 creds: <strong>${opts.hasS3Creds ? "Configured" : "Using built-in D1 media store"}</strong> &middot;
         Last backup: <strong>${escapeHtml(s.last_backup_at || "Never")}</strong>
@@ -230,6 +243,70 @@ export function renderSettingsPage(opts: {
       <thead><tr><th>Label</th><th>Prefix</th><th>Role</th><th>Last used</th><th>Action</th></tr></thead>
       <tbody>${tRows || '<tr><td colspan="5">No database tokens minted yet. Bootstrap <code>WIKI_API_TOKEN</code> secret may also be used.</td></tr>'}</tbody>
     </table></article>`;
+}
+
+export function renderPendingChangesPage(opts: {
+  items: Array<{
+    id: number;
+    page_slug: string;
+    full_title: string;
+    content_model: string;
+    summary: string;
+    author_name: string;
+    author_provider: string;
+    status: string;
+    reviewed_by: string | null;
+    review_note: string;
+    created_at: string;
+    diffHtml: string;
+  }>;
+  canReview: boolean;
+  flash?: string;
+}): string {
+  const pendingCount = opts.items.filter((i) => i.status === "pending").length;
+  const cards = opts.items
+    .map(
+      (item) => `<div class="mw-card" style="margin-bottom:0.9rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.45rem;">
+          <div>
+            <a href="${slugToHref(item.page_slug)}"><strong>${escapeHtml(item.full_title)}</strong></a>
+            <span class="hybrid-badge ${item.status === "pending" ? "hybrid-badge-warn" : item.status === "approved" ? "hybrid-badge-live" : "hybrid-badge-danger"}">${escapeHtml(item.status)}</span>
+            <span class="hybrid-badge hybrid-badge-neutral">${escapeHtml(item.content_model)}</span>
+          </div>
+          <div style="font-size:0.8rem;color:var(--color-subtle);">
+            by <strong>${escapeHtml(item.author_name)}</strong> (${escapeHtml(item.author_provider)}) &middot; ${escapeHtml(item.created_at.slice(0, 16).replace("T", " "))} UTC
+          </div>
+        </div>
+        ${item.summary ? `<p style="margin:0.25rem 0 0.55rem;font-size:0.88rem;"><em>Summary:</em> ${escapeHtml(item.summary)}</p>` : ""}
+        <div style="overflow-x:auto;margin-bottom:0.65rem;">${item.diffHtml}</div>
+        ${
+          item.status === "pending" && opts.canReview
+            ? `<div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+                <form method="post" action="/special/pending/${item.id}/approve" style="display:flex;gap:0.4rem;margin:0;">
+                  <input class="mw-input" name="note" placeholder="Optional approval note" style="height:2rem;font-size:0.82rem;" />
+                  <button type="submit" class="hybrid-btn hybrid-btn-primary">Approve &amp; publish</button>
+                </form>
+                <form method="post" action="/special/pending/${item.id}/reject" style="display:flex;gap:0.4rem;margin:0;">
+                  <input class="mw-input" name="note" placeholder="Reason for rejecting" style="height:2rem;font-size:0.82rem;" />
+                  <button type="submit" class="hybrid-btn">Reject</button>
+                </form>
+              </div>`
+            : item.reviewed_by
+              ? `<p style="margin:0;font-size:0.8rem;color:var(--color-subtle);">Reviewed by <strong>${escapeHtml(item.reviewed_by)}</strong>${item.review_note ? ` — ${escapeHtml(item.review_note)}` : ""}</p>`
+              : ""
+        }
+      </div>`
+    )
+    .join("");
+
+  return `<article class="mw-body">${pageHeader("Special:PendingChanges", `${pendingCount} pending`)}
+    ${opts.flash ? `<div class="mw-message-box mw-message-box-success"><p>${escapeHtml(opts.flash)}</p></div>` : ""}
+    <div class="mw-message-box ambox-notice">
+      <div class="ambox-title">FlaggedRevs-style Community Stewardship</div>
+      <p>When edit policy is set to <strong>Moderated community</strong> in <a href="/wiki/Special:Settings">Special:Settings</a>, edits from public signed-in contributors (e.g., outside GitHub org membership) land here for quick side-by-side diff review while org members and trusted stewards publish immediately.</p>
+    </div>
+    ${cards || `<div class="mw-card"><p style="margin:0;">No pending or recent community edits in the queue.</p></div>`}
+  </article>`;
 }
 
 export function renderLoginPage(opts: {
