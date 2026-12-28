@@ -58,24 +58,36 @@ function readAsset(relPath) {
   return null;
 }
 
+function pickConfig(config, ...names) {
+  for (const name of names) {
+    if (config[name] !== undefined) return config[name];
+    const lower = name.toLowerCase();
+    if (config[lower] !== undefined) return config[lower];
+  }
+  return undefined;
+}
+
 function register(context, { config = {} } = {}) {
   const logger = context.getLogger ? context.getLogger("@antora-supplemental/wiki-bridge") : console;
-  const wikiUrl = String(config.wikiUrl || process.env.ANTORA_WIKI_URL || "https://wiki.antora-supplemental.org").replace(/\/$/, "");
-  const wikiTitle = String(config.wikiTitle || "Companion Wiki");
-  const wikiLabel = String(config.wikiLabel || "Wiki");
-  const missingTargetPolicy = config.missingTargetPolicy === "strict" ? "strict" : "loose";
-  const privateDocs = Boolean(config.privateDocs);
-  const exportManifest = config.exportManifest !== undefined ? Boolean(config.exportManifest) : !privateDocs;
-  const injectNavbarButton = config.injectNavbarButton !== false;
-  const injectFooterEntry = config.injectFooterEntry !== false;
-  const injectBanner = Boolean(config.injectBanner);
-  const injectStickyTables = config.injectStickyTables !== false;
-  const injectShell = config.injectHybridShell !== false;
-  const syncOnPublish = privateDocs ? false : Boolean(config.syncOnPublish);
+  const wikiUrl = String(pickConfig(config, "wikiUrl", "wiki_url") || process.env.ANTORA_WIKI_URL || "https://wiki.antora-supplemental.org").replace(/\/$/, "");
+  const wikiTitle = String(pickConfig(config, "wikiTitle", "wiki_title") || "Companion Wiki");
+  const wikiLabel = String(pickConfig(config, "wikiLabel", "wiki_label") || "Wiki");
+  const missingTargetPolicy = pickConfig(config, "missingTargetPolicy", "missing_target_policy") === "strict" ? "strict" : "loose";
+  const privateDocs = Boolean(pickConfig(config, "privateDocs", "private_docs"));
+  const rawExportManifest = pickConfig(config, "exportManifest", "export_manifest");
+  const exportManifest = rawExportManifest !== undefined ? Boolean(rawExportManifest) : !privateDocs;
+  const injectNavbarButton = pickConfig(config, "injectNavbarButton", "inject_navbar_button") !== false;
+  const injectFooterEntry = pickConfig(config, "injectFooterEntry", "inject_footer_entry") !== false;
+  const injectBanner = Boolean(pickConfig(config, "injectBanner", "inject_banner"));
+  const injectStickyTables = pickConfig(config, "injectStickyTables", "inject_sticky_tables") !== false;
+  const injectShell = pickConfig(config, "injectHybridShell", "inject_hybrid_shell") !== false;
+  const syncOnPublish = privateDocs ? false : Boolean(pickConfig(config, "syncOnPublish", "sync_on_publish"));
+  const slugSnapshotFile = pickConfig(config, "slugSnapshotFile", "slug_snapshot_file");
+  const apiTokenCfg = pickConfig(config, "apiToken", "api_token");
   const slugMap = new Map();
   let latestManifest = null;
 
-  if (privateDocs && config.syncOnPublish) {
+  if (privateDocs && Boolean(pickConfig(config, "syncOnPublish", "sync_on_publish"))) {
     logger.info("[wiki-bridge] privateDocs: true — ignoring syncOnPublish so private pages never leak to the public wiki.");
   }
 
@@ -94,12 +106,12 @@ function register(context, { config = {} } = {}) {
         logger.info(`Loaded ${slugMap.size} wiki slugs from ${slugUrl}`);
       }
     } catch {
-      if (config.slugSnapshotFile && fs.existsSync(config.slugSnapshotFile)) {
-        const snap = JSON.parse(fs.readFileSync(config.slugSnapshotFile, "utf8"));
+      if (slugSnapshotFile && fs.existsSync(slugSnapshotFile)) {
+        const snap = JSON.parse(fs.readFileSync(slugSnapshotFile, "utf8"));
         for (const p of snap.pages || []) {
           slugMap.set(normalizeSlug(p.slug).toLowerCase(), p);
         }
-        logger.info(`Loaded ${slugMap.size} wiki slugs from snapshot ${config.slugSnapshotFile}`);
+        logger.info(`Loaded ${slugMap.size} wiki slugs from snapshot ${slugSnapshotFile}`);
       } else {
         logger.info("Wiki slug registry unreachable; wiki: macros will emit stable /w/redirect links.");
       }
@@ -293,7 +305,7 @@ function register(context, { config = {} } = {}) {
 
   context.on("sitePublished", async () => {
     if (privateDocs || !syncOnPublish || !latestManifest) return;
-    const token = config.apiToken || process.env.ANTORA_WIKI_TOKEN;
+    const token = apiTokenCfg || process.env.ANTORA_WIKI_TOKEN;
     if (!token) {
       logger.warn("syncOnPublish enabled but ANTORA_WIKI_TOKEN is not set — skipping live ingest.");
       return;
