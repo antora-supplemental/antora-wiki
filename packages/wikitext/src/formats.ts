@@ -248,6 +248,19 @@ function renderAsciiDoc(raw: string, ctx: RenderContext): RenderResult {
   const antoraRefs: Array<{ coord: string; kind: "link" | "fragment"; section?: string }> = [];
   const seen = new Map<string, number>();
 
+  const resolveXrefHref = (coord: string): { url: string; title: string } => {
+    const r = ctx.resolveAntoraDoc ? ctx.resolveAntoraDoc(coord) : null;
+    if (r && !r.missing) return r;
+    const base = (ctx.docsBaseUrl || "https://docs.antora-supplemental.org").replace(/\/$/, "");
+    // Construct clean best-effort URL for Antora GK / hub xrefs
+    const clean = coord.replace(/\.adoc(?=#|$)/, "").replace(/^general-knowledge::/, "general-knowledge/").replace(/^home::/, "home/");
+    const [pathPart, hash] = clean.split("#");
+    const isGk = /^(?:explanation|how-to|reference|tutorials)\//.test(pathPart);
+    const fullPath = base.includes("docs.devcentr.org") && isGk ? `general-knowledge/${pathPart}` : pathPart;
+    const url = `${base}/${fullPath.replace(/^\/+|\/+$/g, "")}/${hash ? `#${hash}` : ""}`;
+    return { url, title: pathPart.split("/").pop()?.replace(/-/g, " ") || coord };
+  };
+
   const inline = (t: string) => {
     let s = t.replace(/\{([a-zA-Z0-9_-]+)\}/g, (m, k) => attrs.get(k) ?? m);
     s = escapeHtml(s);
@@ -258,25 +271,48 @@ function renderAsciiDoc(raw: string, ctx: RenderContext): RenderResult {
       codeSpans.push(`<code>${c}</code>`);
       return `\u0000CS${idx}\u0000`;
     });
+    // Protect generated anchor tags so bold/italic regexes don't mangle URLs containing underscores
+    const anchorSpans: string[] = [];
+    const stashAnchor = (html: string) => {
+      const idx = anchorSpans.length;
+      anchorSpans.push(html);
+      return `\u0000AN${idx}\u0000`;
+    };
     // xref:coord[label]
     s = s.replace(/xref:([^\s\[]+)\[([^\]]*)\]/g, (_m, coord: string, label: string) => {
       antoraRefs.push({ coord, kind: "link" });
-      const r = ctx.resolveAntoraDoc ? ctx.resolveAntoraDoc(coord) : null;
-      return `<a class="mw-antora-link" href="${escapeHtml(r?.url || ctx.docsBaseUrl || "#")}" target="_blank" rel="noopener"><span class="mw-antora-badge">Docs</span>${escapeHtml(label || r?.title || coord)}</a>`;
+      const r = resolveXrefHref(coord);
+      const cleanLabel = (label || r.title).replace(/\^$/, "");
+      return stashAnchor(
+        `<a class="mw-antora-link" href="${escapeHtml(r.url)}" target="_blank" rel="noopener"><span class="mw-antora-badge">Docs</span>${cleanLabel}</a>`
+      );
     });
     // wiki:Page[label]
     s = s.replace(/wiki:([^\s\[]+)\[([^\]]*)\]/g, (_m, target: string, label: string) => {
       const p = parseTitle(target);
       links.add(p.slug);
-      return `<a href="${slugToHref(target)}">${escapeHtml(label || p.fullTitle)}</a>`;
+      return stashAnchor(`<a href="${slugToHref(target)}">${(label || p.fullTitle).replace(/\^$/, "")}</a>`);
     });
-    // https://url[label]
-    s = s.replace(/(https?:\/\/[^\s\[]+)\[([^\]]*)\]/g, (_m, url: string, label: string) => {
+    // link:https://url[label] or bare https://url[label]
+    s = s.replace(/(?:link:)?(https?:\/\/[^\s\[]+)\[([^\]]*)\]/g, (_m, url: string, label: string) => {
       const safe = sanitizeUrl(url);
-      return safe ? `<a class="external" href="${escapeHtml(safe)}" target="_blank" rel="noopener">${label || safe}</a>` : label;
+      const cleanLabel = (label || safe).replace(/\^$/, "");
+      return safe
+        ? stashAnchor(`<a class="external" href="${escapeHtml(safe)}" target="_blank" rel="noopener">${cleanLabel}</a>`)
+        : cleanLabel;
     });
-    s = s.replace(/\*([^*]+)\*/g, "<strong>$1</strong>");
-    s = s.replace(/_([^_]+)_/g, "<em>$1</em>");
+    // link:relative[label]
+    s = s.replace(/link:([^\s\[]+)\[([^\]]*)\]/g, (_m, url: string, label: string) => {
+      const cleanLabel = (label || url).replace(/\^$/, "");
+      return stashAnchor(`<span>${cleanLabel}</span>`);
+    });
+    // Bold **...** and *...*
+    s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    s = s.replace(/\*([^*\n]+)\*/g, "<strong>$1</strong>");
+    // Italic _..._ (word-bounded so snake_case stays intact)
+    s = s.replace(/(^|[\s(\[])_([^_\n]+)_(?=$|[\s.,;:!?)\]])/g, "$1<em>$2</em>");
+    // Restore anchors and code spans
+    s = s.replace(/\u0000AN(\d+)\u0000/g, (_m, idx) => anchorSpans[Number(idx)] ?? "");
     s = s.replace(/\u0000CS(\d+)\u0000/g, (_m, idx) => codeSpans[Number(idx)] ?? "");
     return sanitizeHtml(s);
   };
@@ -284,10 +320,31 @@ function renderAsciiDoc(raw: string, ctx: RenderContext): RenderResult {
   let i = 0;
   let secIdx = 0;
   let pendingLang = "";
+  let pendingCols = 0;
+  let pendingHasHeader = false;
+  let pendingCaption = "";
+  let pendingAnchor = "";
+
+  const resetPendingTable = () => {
+    pendingCols = 0;
+    pendingHasHeader = false;
+    pendingCaption = "";
+  };
+
   while (i < lines.length) {
     const line = lines[i];
     const trimmed = line.trim();
     if (!trimmed) { i++; continue; }
+
+    // Skip horizontal rules
+    if (trimmed === "---" || trimmed === "'''") {
+      blocks.push("<hr />");
+      i++;
+      continue;
+    }
+
+    // Comments
+    if (trimmed.startsWith("//")) { i++; continue; }
 
     // Attribute definitions :key: val
     const am = trimmed.match(/^:([a-zA-Z0-9_-]+):\s*(.*)$/);
@@ -297,10 +354,42 @@ function renderAsciiDoc(raw: string, ctx: RenderContext): RenderResult {
       continue;
     }
 
-    // [source,lang]
-    const sm = trimmed.match(/^\[source(?:\s*,\s*([^\]]+))?\]$/i);
-    if (sm) {
-      pendingLang = (sm[1] || "").trim();
+    // Anchors [[id]] or [#id]
+    const anchorM = trimmed.match(/^(?:\[\[([a-zA-Z0-9_.:-]+)\]\]|\[#([a-zA-Z0-9_.:-]+)\])$/);
+    if (anchorM) {
+      pendingAnchor = anchorM[1] || anchorM[2];
+      i++;
+      continue;
+    }
+
+    // Block title (.Title) — ignore role lines like [.themed-svg]
+    if (/^\.[^\s.]/.test(trimmed)) {
+      pendingCaption = trimmed.slice(1).trim();
+      i++;
+      continue;
+    }
+
+    // Block attribute list [...] (source, cols, options, role)
+    if (/^\[[^\]]+\]$/.test(trimmed)) {
+      const inner = trimmed.slice(1, -1).trim();
+      const sm = inner.match(/^source(?:\s*,\s*([^\],]+))?/i);
+      if (sm) {
+        pendingLang = (sm[1] || "").trim();
+        i++;
+        continue;
+      }
+      if (/cols\s*=/i.test(inner)) {
+        const cm = inner.match(/cols\s*=\s*"?([^",]+(?:\s*,\s*[^",]+)*)"?/i);
+        if (cm) {
+          const spec = cm[1].trim();
+          const multM = spec.match(/^(\d+)\*/);
+          if (multM) pendingCols = Number(multM[1]);
+          else pendingCols = spec.split(",").filter(Boolean).length;
+        }
+      }
+      if (/options\s*=\s*"?[^"]*\bheader\b/i.test(inner) || /%header/i.test(inner)) {
+        pendingHasHeader = true;
+      }
       i++;
       continue;
     }
@@ -316,29 +405,113 @@ function renderAsciiDoc(raw: string, ctx: RenderContext): RenderResult {
       i++;
       blocks.push(renderCodeBlock(codeLines.join("\n"), pendingLang));
       pendingLang = "";
+      pendingCaption = "";
+      continue;
+    }
+
+    // Image macro image::path[alt]
+    const imgM = trimmed.match(/^image::([^\[]+)\[(.*)\]$/);
+    if (imgM) {
+      const imgPath = imgM[1].trim();
+      const rawAlt = imgM[2].replace(/^"|"$/g, "").split(",")[0].trim();
+      const base = (ctx.docsBaseUrl || "").replace(/\/$/, "");
+      blocks.push(
+        `<div class="mw-message-box ambox-notice"><div class="ambox-title">Diagram: ${escapeHtml(imgPath)}</div><p>${escapeHtml(rawAlt || "Illustrated diagram hosted on the linked Antora 3 docs site.")}${base ? ` (<a class="external" href="${escapeHtml(base)}/" target="_blank" rel="noopener">view on Docs</a>)` : ""}</p></div>`
+      );
+      i++;
       continue;
     }
 
     // AsciiDoc Table |===
     if (trimmed === "|===") {
-      const rows: string[][] = [];
+      const rawCells: string[][] = [];
+      let currentGroup: string[] = [];
+      let firstRowCols = 0;
       i++;
       while (i < lines.length && lines[i].trim() !== "|===") {
         const tl = lines[i].trim();
+        if (!tl) {
+          if (currentGroup.length) {
+            rawCells.push(currentGroup);
+            if (!firstRowCols) firstRowCols = currentGroup.length;
+            currentGroup = [];
+          }
+          i++;
+          continue;
+        }
         if (tl.startsWith("|")) {
-          rows.push(tl.slice(1).split("|").map((c) => c.trim()));
+          // Split on unescaped | boundaries (skipping literal \|)
+          const rowParts = tl
+            .slice(1)
+            .split(/(?<!\\)\|/)
+            .map((c) => c.replace(/\\\|/g, "|").replace(/^[a-z0-9+^.<>]*\s*(?=\S)/i, (p) => (/^(?:\d+\+|\d+\.\d+\+|\^|<|>|a|d|e|h|l|m|s)$/.test(p.trim()) ? "" : p)).trim());
+          // If a single line has 2+ cells (e.g. "| H1 | H2 | H3"), treat as one row or append
+          if (rowParts.length > 1) {
+            if (currentGroup.length) {
+              rawCells.push(currentGroup);
+              if (!firstRowCols) firstRowCols = currentGroup.length;
+              currentGroup = [];
+            }
+            rawCells.push(rowParts);
+            if (!firstRowCols) firstRowCols = rowParts.length;
+          } else {
+            currentGroup.push(rowParts[0]);
+          }
+        } else if (currentGroup.length > 0) {
+          // Continuation line of previous cell
+          currentGroup[currentGroup.length - 1] += " " + tl;
         }
         i++;
       }
+      if (currentGroup.length) rawCells.push(currentGroup);
       i++;
+
+      // Normalize rows into uniform grid using pendingCols (from cols=...) or firstRowCols
+      let colCount = pendingCols || firstRowCols || 1;
+      const rows: string[][] = [];
+      if (rawCells.length === 1 && colCount > 1 && rawCells[0].length > colCount) {
+        // Pack flat cell list into rows of colCount
+        const flat = rawCells[0];
+        for (let k = 0; k < flat.length; k += colCount) {
+          rows.push(flat.slice(k, k + colCount));
+        }
+      } else {
+        // If each line was a single cell with no blank lines, group them by colCount
+        const allSingle = rawCells.length > 1 && rawCells.every((g) => g.length === 1);
+        if (allSingle && colCount > 1) {
+          const flat = rawCells.map((g) => g[0]);
+          for (let k = 0; k < flat.length; k += colCount) {
+            rows.push(flat.slice(k, k + colCount));
+          }
+        } else {
+          for (const g of rawCells) {
+            if (g.length > colCount) colCount = g.length;
+            rows.push(g);
+          }
+        }
+      }
+
       if (rows.length > 0) {
-        const head = rows[0];
-        const body = rows.slice(1);
+        const useHeader = pendingHasHeader || rows.length > 1;
+        const head = useHeader ? rows[0] : null;
+        const body = useHeader ? rows.slice(1) : rows;
         const sticky = ctx.stickyTablesDefault !== false ? " sticky-header" : "";
+        const capHtml = pendingCaption ? `<caption>${inline(pendingCaption)}</caption>` : "";
+        const theadHtml = head
+          ? `<thead><tr>${head.map((c) => `<th scope="col">${inline(c)}</th>`).join("")}</tr></thead>`
+          : "";
+        const tbodyHtml = `<tbody>${body
+          .map((r) => {
+            const padded = [...r];
+            while (padded.length < colCount) padded.push("");
+            return `<tr>${padded.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`;
+          })
+          .join("")}</tbody>`;
         blocks.push(
-          `<table class="wikitable${sticky}" data-sticky-header="true"><thead><tr>${head.map((c) => `<th scope="col">${inline(c)}</th>`).join("")}</tr></thead><tbody>${body.map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`
+          `<table class="wikitable${sticky} sortable" data-sticky-header="true">${capHtml}${theadHtml}${tbodyHtml}</table>`
         );
       }
+      resetPendingTable();
       continue;
     }
 
@@ -357,8 +530,14 @@ function renderAsciiDoc(raw: string, ctx: RenderContext): RenderResult {
     if (hm) {
       const lvl = Math.min(6, hm[1].length);
       const text = hm[2].trim();
-      const id = makeHeadingId(text, seen);
+      const id = pendingAnchor || makeHeadingId(text, seen);
+      pendingAnchor = "";
       secIdx++;
+      if (lvl === 1 && secIdx === 1) {
+        // Page title is already rendered by Vector titlebar — skip duplicate H1
+        i++;
+        continue;
+      }
       if (lvl >= 2 && lvl <= 4) toc.push({ id, text, level: lvl - 1, number: String(secIdx), sectionIndex: secIdx });
       sections.push({ index: secIdx, level: lvl, heading: text, id });
       blocks.push(`<div class="mw-heading mw-heading${lvl}"><h${lvl} id="${escapeHtml(id)}">${inline(text)}</h${lvl}></div>`);
@@ -377,13 +556,32 @@ function renderAsciiDoc(raw: string, ctx: RenderContext): RenderResult {
       continue;
     }
 
+    // Ordered lists (. item)
+    if (/^\.+\s+/.test(trimmed)) {
+      const items: string[] = [];
+      while (i < lines.length && /^\.+\s+/.test(lines[i].trim())) {
+        items.push(`<li>${inline(lines[i].trim().replace(/^\.+\s+/, ""))}</li>`);
+        i++;
+      }
+      blocks.push(`<ol>${items.join("")}</ol>`);
+      continue;
+    }
+
     // Paragraph
     const pLines: string[] = [];
-    while (i < lines.length && lines[i].trim() && !/^(=+\s|\*+\s|----|\|===|\[source|NOTE:|TIP:|WARNING:|IMPORTANT:|CAUTION:|:[\w-]+:)/.test(lines[i].trim())) {
+    while (
+      i < lines.length &&
+      lines[i].trim() &&
+      !/^(=+\s|\*+\s|\.+(?:\s|[^\s.])|----|\|===|\[[^\]]+\]$|image::|NOTE:|TIP:|WARNING:|IMPORTANT:|CAUTION:|:[\w-]+:|\/\/|---+$)/.test(lines[i].trim())
+    ) {
       pLines.push(lines[i].trim());
       i++;
     }
-    blocks.push(`<p>${inline(pLines.join(" "))}</p>`);
+    if (pLines.length) {
+      blocks.push(`<p>${inline(pLines.join(" "))}</p>`);
+    } else {
+      i++;
+    }
   }
 
   const html = `<div class="mw-asciidoc-badge-line"><span class="hybrid-badge hybrid-badge-docs">AsciiDoc</span> Rendered natively inside the hybrid wiki</div>\n${blocks.join("\n")}`;
