@@ -72,6 +72,7 @@ function register(context, payload) {
   const logger = context.getLogger ? context.getLogger("@antora-supplemental/wiki-bridge") : console;
   const wikiUrl = String(pickConfig(config, "wikiUrl", "wiki_url") || process.env.ANTORA_WIKI_URL || "https://wiki.antora-supplemental.org").replace(/\/$/, "");
   const wikiTitle = String(pickConfig(config, "wikiTitle", "wiki_title") || "Companion Wiki");
+  const docsLabel = String(pickConfig(config, "docsLabel", "docs_label") || "Docs");
   const wikiLabel = String(pickConfig(config, "wikiLabel", "wiki_label") || "Wiki");
   const missingTargetPolicy = pickConfig(config, "missingTargetPolicy", "missing_target_policy") === "strict" ? "strict" : "loose";
   const privateDocs = Boolean(pickConfig(config, "privateDocs", "private_docs"));
@@ -163,12 +164,14 @@ function register(context, payload) {
     const docsTitle = (playbook.site && playbook.site.title) || "Antora Docs";
     const safeWikiUrl = escapeHtml(wikiUrl);
     const safeWikiTitle = escapeHtml(wikiTitle);
+    const safeDocsLabel = escapeHtml(docsLabel);
     const safeWikiLabel = escapeHtml(wikiLabel);
 
     const navbarBtnHtml =
-      `\n        <a class="navbar-item hybrid-nav-wiki-btn" data-wiki-bridge="navbar" href="${safeWikiUrl}/wiki/Main_Page" rel="noopener" title="Open ${safeWikiTitle} (companion live wiki)" aria-label="Open ${safeWikiTitle}">` +
-      `<svg class="hybrid-nav-wiki-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>` +
-      `<span>${safeWikiLabel}</span></a>`;
+      `\n      <nav class="hybrid-switcher hybrid-nav-switcher" data-wiki-bridge="navbar" aria-label="Surface switcher">` +
+      `<span class="hybrid-switcher-link is-active" aria-current="page">${safeDocsLabel}</span>` +
+      `<a class="hybrid-switcher-link" href="${safeWikiUrl}/wiki/Main_Page" rel="noopener" title="Open ${safeWikiTitle} (companion live wiki)" aria-label="Switch to ${safeWikiTitle}">${safeWikiLabel}</a>` +
+      `</nav>`;
 
     const footerNote = privateDocs
       ? "(private docs &rarr; public wiki bridge)"
@@ -211,12 +214,35 @@ function register(context, payload) {
         html = html.replace("</body>", `<script src="${basePrefix}/js/sticky-tables.js" defer></script>\n</body>`);
       }
 
-      // Force-inject cooperative Wiki button in the top bar right actions
+      // Force-inject segmented [Docs | Wiki] surface switcher right after .navbar-brand (matching wiki.devcentr.org),
+      // falling back to .navbar-end or before </nav> for minimal custom headers.
       if (injectNavbarButton && !html.includes('data-wiki-bridge="navbar"')) {
-        if (/<div\b[^>]*class="[^"]*\bnavbar-end\b[^"]*"[^>]*>/i.test(html)) {
-          html = html.replace(/(<div\b[^>]*class="[^"]*\bnavbar-end\b[^"]*"[^>]*>)/i, `$1${navbarBtnHtml}`);
-        } else if (/<nav\b[^>]*class="[^"]*\bnavbar\b[^"]*"[^>]*>[\s\S]*?<\/nav>/i.test(html)) {
-          html = html.replace(/(<nav\b[^>]*class="[^"]*\bnavbar\b[^"]*"[^>]*>[\s\S]*?)(<\/nav>)/i, `$1${navbarBtnHtml}$2`);
+        const brandOpenRe = /<div\b[^>]*class="[^"]*\bnavbar-brand\b[^"]*"[^>]*>/i;
+        const brandOpen = brandOpenRe.exec(html);
+        if (brandOpen) {
+          const divTokenRe = /<div\b[^>]*>|<\/div\s*>/gi;
+          divTokenRe.lastIndex = brandOpen.index + brandOpen[0].length;
+          let depth = 1;
+          let closeEnd = -1;
+          let tok;
+          while ((tok = divTokenRe.exec(html)) !== null) {
+            if (tok[0].startsWith("</")) depth--;
+            else depth++;
+            if (depth === 0) {
+              closeEnd = tok.index + tok[0].length;
+              break;
+            }
+          }
+          if (closeEnd >= 0) {
+            html = html.slice(0, closeEnd) + navbarBtnHtml + html.slice(closeEnd);
+          }
+        }
+        if (!html.includes('data-wiki-bridge="navbar"')) {
+          if (/<div\b[^>]*class="[^"]*\bnavbar-end\b[^"]*"[^>]*>/i.test(html)) {
+            html = html.replace(/(<div\b[^>]*class="[^"]*\bnavbar-end\b[^"]*"[^>]*>)/i, `$1${navbarBtnHtml}`);
+          } else if (/<nav\b[^>]*class="[^"]*\bnavbar\b[^"]*"[^>]*>[\s\S]*?<\/nav>/i.test(html)) {
+            html = html.replace(/(<nav\b[^>]*class="[^"]*\bnavbar\b[^"]*"[^>]*>[\s\S]*?)(<\/nav>)/i, `$1${navbarBtnHtml}$2`);
+          }
         }
       }
 

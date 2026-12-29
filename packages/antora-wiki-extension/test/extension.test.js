@@ -42,6 +42,9 @@ test("wiki-bridge force-injects top-bar button, site footer entry, and emits man
   });
   const composed = pageObj.contents.toString("utf8");
   assert.ok(composed.includes('data-wiki-bridge="navbar"'));
+  assert.ok(composed.includes('class="hybrid-switcher hybrid-nav-switcher"'));
+  assert.ok(composed.includes('<span class="hybrid-switcher-link is-active" aria-current="page">Docs</span>'));
+  assert.ok(composed.includes('<a class="hybrid-switcher-link" href="https://wiki.example/wiki/Main_Page"'));
   assert.ok(composed.includes('data-wiki-bridge="footer"'));
   assert.ok(composed.includes('href="../../_/css/wiki-bridge-chrome.css"'));
   assert.ok(composed.includes('src="../../_/js/sticky-tables.js"'));
@@ -95,6 +98,9 @@ test("privateDocs mode injects navbar/footer chrome, suppresses manifest export,
   });
   const composed = pageObj.contents.toString("utf8");
   assert.ok(composed.includes('data-wiki-bridge="navbar"'));
+  assert.ok(composed.includes('class="hybrid-switcher hybrid-nav-switcher"'));
+  assert.ok(composed.includes('<span class="hybrid-switcher-link is-active" aria-current="page">Docs</span>'));
+  assert.ok(composed.includes('<a class="hybrid-switcher-link" href="https://wiki.devcentr.org/wiki/Main_Page"'));
   assert.ok(composed.includes('data-wiki-bridge="footer"'));
   assert.ok(composed.includes("private docs &rarr; public wiki bridge"));
   assert.ok(composed.includes('href="../_/css/wiki-bridge-chrome.css"'));
@@ -205,4 +211,37 @@ test("wiki macro resolves existing slugs and enforces strict missing policy", ()
   assert.ok(ok.includes("https://wiki.example/wiki/Main_Page"));
   assert.ok(ok.includes("Home"));
   assert.throws(() => capturedInline({}, "Nonexistent_Page", {}), /Missing wiki target/);
+});
+
+test("wiki-bridge places [Docs | Wiki] switcher after .navbar-brand and supports custom docsLabel", () => {
+  const handlers = new Map();
+  const context = {
+    on(event, fn) { handlers.set(event, fn); },
+    getLogger() { return { info() {}, warn() {}, error() {} }; },
+  };
+  register(context, {
+    config: {
+      wikiUrl: "https://wiki.devcentr.org",
+      wikiTitle: "DevCentr Wiki",
+      docsLabel: "Handbook",
+      wikiLabel: "Wiki",
+    },
+  });
+  const pageObj = {
+    src: { version: "1.0", component: "home", module: "ROOT", relative: "index.adoc", stem: "index" },
+    pub: { url: "/home/" },
+    out: { path: "home/index.html" },
+    asciidoc: { doctitle: "Home" },
+    contents: Buffer.from(`<!DOCTYPE html><html><head></head><body><header><nav class="navbar"><div class="navbar-brand"><div class="brand-inner"><a href="/">Logo</a></div><a href="/">Title</a></div><div class="navbar-end"></div></nav></header><footer class="footer"></footer></body></html>`),
+  };
+  handlers.get("pagesComposed")({
+    contentCatalog: { getPages: () => [pageObj] },
+    playbook: { site: { title: "DevCentr Docs" } },
+  });
+  const composed = pageObj.contents.toString("utf8");
+  const brandCloseIdx = composed.indexOf("</a></div>\n      <nav class=\"hybrid-switcher hybrid-nav-switcher\"");
+  assert.ok(brandCloseIdx > 0, "expected switcher right after matching closing </div> of .navbar-brand");
+  assert.ok(composed.includes('<span class="hybrid-switcher-link is-active" aria-current="page">Handbook</span>'));
+  assert.ok(composed.includes('>Wiki</a>'));
+  assert.ok(composed.indexOf('data-wiki-bridge="navbar"') < composed.indexOf('class="navbar-end"'));
 });

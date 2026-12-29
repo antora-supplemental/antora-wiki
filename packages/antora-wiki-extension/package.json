@@ -1,6 +1,6 @@
 {
   "name": "@antora-supplemental/wiki-bridge",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "description": "Antora 3 extension bridging static docs with the Antora Supplemental Hybrid Wiki via wiki: macros, fragment manifest export, shared hybrid container styling, sticky table headers, and publish sync.",
   "license": "MPL-2.0",
   "main": "lib/index.js",
