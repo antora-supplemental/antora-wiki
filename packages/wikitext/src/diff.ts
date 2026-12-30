@@ -137,5 +137,5 @@ export function renderDiffTable(rows: DiffRow[]): string {
       return `<tr><td class="diff-lineno">${r.leftLineNo ?? ""}</td><td class="diff-marker">${lMark}</td><td class="${lClass}">${r.leftHtml}</td><td class="diff-lineno">${r.rightLineNo ?? ""}</td><td class="diff-marker">${rMark}</td><td class="${rClass}">${r.rightHtml}</td></tr>`;
     })
     .join("");
-  return `<table class="mw-diff" aria-label="Revision diff"><tbody>${body}</tbody></table>`;
+  return `<div class="mw-table-wrap"><table class="mw-diff" aria-label="Revision diff"><tbody>${body}</tbody></table></div>`;
 }

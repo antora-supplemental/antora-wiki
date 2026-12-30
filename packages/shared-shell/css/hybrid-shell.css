@@ -718,6 +718,29 @@ html.skin-theme-clientpref-night #hybrid-theme-toggle .icon-moon {
   height: 16px;
 }
 
+.hybrid-sidebar-toggle {
+  display: none;
+  flex-shrink: 0;
+}
+
+.mw-sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+.mw-sidebar-backdrop[hidden] {
+  display: none;
+}
+
+html.mw-sidebar-open,
+html.mw-sidebar-open body {
+  overflow: hidden;
+}
+
 /* Shared outer elevated container framing the wiki workspace inside DevCentr canvas */
 .hybrid-container {
   max-width: 1580px;
@@ -839,6 +862,13 @@ html.skin-theme-clientpref-night #hybrid-theme-toggle .icon-moon {
   align-items: center;
 }
 
+@media (max-width: 1180px) {
+  .hybrid-sidebar-toggle {
+    display: inline-flex;
+    order: 0;
+  }
+}
+
 @media (max-width: 1120px) {
   .hybrid-brand-sub,
   .hybrid-kbd {
@@ -929,7 +959,8 @@ html.skin-theme-clientpref-night #hybrid-theme-toggle .icon-moon {
     padding: 0 0.56rem;
     font-size: 0.78rem;
   }
-  .hybrid-actions .hybrid-icon-btn {
+  .hybrid-actions .hybrid-icon-btn,
+  .hybrid-sidebar-toggle {
     width: 2.15rem;
     height: 2.15rem;
   }

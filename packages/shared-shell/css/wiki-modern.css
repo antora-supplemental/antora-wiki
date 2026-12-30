@@ -732,6 +732,23 @@ html[data-ui-skin="modern"] table.sticky-header thead th {
   }
 }
 
+@media (max-width: 1180px) {
+  html[data-ui-skin="modern"] .vector-column-start.is-drawer-open,
+  html[data-ui-skin="modern"] body.is-main-page .vector-column-start.is-drawer-open {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 80;
+    border-radius: 0;
+    border: 0;
+    border-right: 1px solid var(--modern-border);
+    background: var(--modern-elevated);
+    box-shadow: var(--modern-shadow-hover, 0 16px 40px rgba(0, 0, 0, 0.28));
+  }
+}
+
 @media print {
   html[data-ui-skin="modern"] .wiki-modern-hero,
   html[data-ui-skin="modern"] .wiki-prefs-wrap,

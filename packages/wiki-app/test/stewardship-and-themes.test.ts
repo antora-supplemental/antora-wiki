@@ -18,6 +18,7 @@ async function makeInstance(envOverrides: Partial<WikiEnv>, profile: "antora-sup
   await adapter.execSchema(readFileSync(join(appRoot, "migrations/0001_initial.sql"), "utf8"));
   await adapter.execSchema(readFileSync(join(appRoot, "migrations/0002_multi_tenant.sql"), "utf8"));
   await adapter.execSchema(readFileSync(join(appRoot, "migrations/0003_graph_provenance_federation.sql"), "utf8"));
+  await adapter.execSchema(readFileSync(join(appRoot, "migrations/0004_open_subscriptions_and_feeds.sql"), "utf8"));
   await adapter.execSchema(readFileSync(join(appRoot, "migrations/0004_stewardship_and_oidc.sql"), "utf8"));
   await adapter.execSchema(readFileSync(join(appRoot, "migrations/0005_page_context_metadata.sql"), "utf8"));
   const repo = new WikiRepository(adapter);
@@ -240,4 +241,48 @@ test("dual-skin Modern default, ?ui= override, org-specific hero, and Special:Se
   assert.ok(!settingsHtml.includes("grid-template-columns:1fr 1fr"));
   assert.ok(dcModern.includes('class="skip-link"'));
   assert.ok(dcModern.includes("icon-moon"));
+
+  // Mobile slide-out TOC & Explore drawer hooks
+  assert.ok(dcModern.includes('id="hybrid-sidebar-toggle"'));
+  assert.ok(dcModern.includes('aria-controls="mw-sidebar-drawer"'));
+  assert.ok(dcModern.includes('id="mw-sidebar-drawer"'));
+  assert.ok(dcModern.includes('id="mw-sidebar-close"'));
+  assert.ok(dcModern.includes('id="mw-sidebar-backdrop"'));
+  assert.ok(shellCss.includes(".hybrid-sidebar-toggle"));
+  assert.ok(shellCss.includes(".mw-sidebar-backdrop"));
+  assert.ok(vectorCss.includes(".vector-column-start.is-drawer-open"));
+  assert.ok(modernCss.includes('body.is-main-page .vector-column-start.is-drawer-open'));
+  assert.ok(shellJs.includes("initSidebarDrawer"));
+
+  // Server-side .mw-table-wrap wrappers on Special pages (works before JS / without JS)
+  for (const sp of [
+    "/wiki/Special:RecentChanges",
+    "/wiki/Special:AllPages",
+    "/wiki/Special:Settings",
+    "/wiki/Special:AntoraBridge",
+    "/wiki/Special:ApiSandbox",
+    "/wiki/Special:Federation",
+    "/wiki/Special:Version",
+  ]) {
+    const spHtml = await (await dc.req(sp)).text();
+    assert.ok(spHtml.includes('<div class="mw-table-wrap"><table class="wikitable'), `${sp} missing server-side .mw-table-wrap`);
+    assert.ok(!/(?<!<div class="mw-table-wrap">)<table class="wikitable/.test(spHtml), `${sp} has unwrapped wikitable`);
+  }
+
+  // Editor modal Tab / Shift+Tab focus trap
+  const editHtml = await (await dc.req("/wiki/Main_Page?action=edit")).text();
+  assert.ok(editHtml.includes("e.key === 'Tab'"));
+  assert.ok(editHtml.includes("e.shiftKey"));
+  assert.ok(editHtml.includes("modal.querySelectorAll("));
+
+  // Freshly seeded Main_Page infoboxes render cleanly without trailing }} or raw [https://...] links
+  for (const [label, html] of [
+    ["antora-supplemental", asModern],
+    ["devcentr", dcModern],
+  ] as const) {
+    assert.ok(html.includes('<table class="infobox">'), `${label} missing infobox`);
+    assert.ok(!html.includes("Wiki}}"), `${label} has trailing }} in infobox`);
+    assert.ok(!html.includes("[https://wiki."), `${label} has raw external link syntax in infobox`);
+    assert.ok(html.includes('<a class="external" href="https://wiki.'), `${label} missing rendered infobox link`);
+  }
 });

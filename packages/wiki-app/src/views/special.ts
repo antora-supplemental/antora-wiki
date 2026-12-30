@@ -19,10 +19,10 @@ export function renderRecentChanges(rows: Array<{ rev_id: number; full_title: st
     )
     .join("");
   return `<article class="mw-body">${pageHeader("Special:RecentChanges")}
-    <table class="wikitable sticky-header sortable" style="width:100%;">
+    <div class="mw-table-wrap"><table class="wikitable sticky-header sortable" style="width:100%;">
       <thead><tr><th>Timestamp (UTC)</th><th>Page</th><th>Author</th><th>Delta</th><th>Summary</th><th>Log</th></tr></thead>
       <tbody>${trs || '<tr><td colspan="6">No edits yet.</td></tr>'}</tbody>
-    </table></article>`;
+    </table></div></article>`;
 }
 
 export function renderAllPages(pages: Array<{ full_title: string; slug: string; namespace: number; content_model: string; is_redirect: number; updated_at: string }>, selectedNs?: number): string {
@@ -47,10 +47,10 @@ export function renderAllPages(pages: Array<{ full_title: string; slug: string; 
       <select id="ns-filter" name="ns" class="mw-select">${nsOpts.map(([v, l]) => `<option value="${v}"${String(selectedNs ?? "") === v ? " selected" : ""}>${l}</option>`).join("")}</select>
       <button type="submit" class="hybrid-btn">Filter</button>
     </form>
-    <table class="wikitable sticky-header sortable" style="width:100%;">
+    <div class="mw-table-wrap"><table class="wikitable sticky-header sortable" style="width:100%;">
       <thead><tr><th>Title</th><th>Content model</th><th>NS</th><th>Updated</th><th>Action</th></tr></thead>
       <tbody>${rows}</tbody>
-    </table></article>`;
+    </table></div></article>`;
 }
 
 export function renderCategories(cats: Array<{ category_name: string; count: number }>): string {
@@ -116,20 +116,20 @@ export function renderAntoraBridge(opts: {
   return `<article class="mw-body">${pageHeader("Special:AntoraBridge", "Two-Turn Exchange")}
     <p>Ingested immutable Antora 3 manifests power bidirectional cross-links (<code>[[docs:coord]]</code>), live fragment transclusion (<code>{{#antora:coord}}</code>), unified FTS5 search, and reference-drift detection.</p>
     <h2>Manifests</h2>
-    <table class="wikitable sticky-header" style="width:100%;">
+    <div class="mw-table-wrap"><table class="wikitable sticky-header" style="width:100%;">
       <thead><tr><th>Version</th><th>Site</th><th>Base URL</th><th>Pages</th><th>Ingested (UTC)</th></tr></thead>
       <tbody>${mRows || '<tr><td colspan="5">No Antora manifest ingested yet. Run <code>antora-wiki antora-sync &lt;site-dir&gt;</code>.</td></tr>'}</tbody>
-    </table>
+    </table></div>
     <h2>Reference Drift Queue (${opts.drifted.length})</h2>
-    <table class="wikitable sticky-header" style="width:100%;">
+    <div class="mw-table-wrap"><table class="wikitable sticky-header" style="width:100%;">
       <thead><tr><th>Wiki Page</th><th>Antora Coordinate</th><th>Status</th></tr></thead>
       <tbody>${dRows || '<tr><td colspan="3">All wiki &rarr; Antora references resolve cleanly!</td></tr>'}</tbody>
-    </table>
+    </table></div>
     <h2>Indexed Antora 3 Pages (${opts.pages.length})</h2>
-    <table class="wikitable sticky-header sortable" style="width:100%;">
+    <div class="mw-table-wrap"><table class="wikitable sticky-header sortable" style="width:100%;">
       <thead><tr><th>Coordinate</th><th>Component</th><th>Title</th><th>Transclude Syntax</th></tr></thead>
       <tbody>${pRows || '<tr><td colspan="4">No pages indexed yet.</td></tr>'}</tbody>
-    </table></article>`;
+    </table></div></article>`;
 }
 
 export function renderSettingsPage(opts: {
@@ -245,10 +245,10 @@ export function renderSettingsPage(opts: {
     </div>
 
     <h2>Backup History</h2>
-    <table class="wikitable sticky-header" style="width:100%;">
+    <div class="mw-table-wrap"><table class="wikitable sticky-header" style="width:100%;">
       <thead><tr><th>When (UTC)</th><th>Trigger</th><th>Status</th><th>Pages</th><th>Commit</th><th>Message</th></tr></thead>
       <tbody>${bRows || '<tr><td colspan="6">No backup runs recorded yet.</td></tr>'}</tbody>
-    </table>
+    </table></div>
 
     <h2>Agent &amp; CLI API Tokens</h2>
     ${canAdmin ? `<form method="post" action="/special/tokens" style="display:flex;gap:0.5rem;margin-bottom:0.75rem;flex-wrap:wrap;">
@@ -256,10 +256,10 @@ export function renderSettingsPage(opts: {
       <select class="mw-select" name="role" aria-label="Token role"><option value="agent">agent (edit &amp; sync)</option><option value="admin">admin (full access)</option></select>
       <button type="submit" class="hybrid-btn hybrid-btn-primary">Create token</button>
     </form>` : ""}
-    <table class="wikitable" style="width:100%;">
+    <div class="mw-table-wrap"><table class="wikitable" style="width:100%;">
       <thead><tr><th>Label</th><th>Prefix</th><th>Role</th><th>Last used</th><th>Action</th></tr></thead>
       <tbody>${tRows || '<tr><td colspan="5">No database tokens minted yet. Bootstrap <code>WIKI_API_TOKEN</code> secret may also be used.</td></tr>'}</tbody>
-    </table></article>`;
+    </table></div></article>`;
 }
 
 export function renderPendingChangesPage(opts: {
@@ -374,7 +374,7 @@ export function renderApiSandbox(publicUrl: string): string {
   return `<article class="mw-body">${pageHeader("Special:ApiSandbox", "REST + Action API")}
     <p>Explore both the modern JSON REST API (<code>/api/v1/*</code>) and the MediaWiki-compatible Action API (<code>/w/api.php</code>).</p>
     <p><a class="hybrid-btn hybrid-btn-primary" href="/api/v1/openapi.json" target="_blank">OpenAPI 3.1 JSON</a> <a class="hybrid-btn" href="/w/api.php?action=query&meta=siteinfo&format=json" target="_blank">Test siteinfo</a></p>
-    <table class="wikitable sticky-header" style="width:100%;">
+    <div class="mw-table-wrap"><table class="wikitable sticky-header" style="width:100%;">
       <thead><tr><th>Endpoint</th><th>Example command</th></tr></thead>
       <tbody>
         <tr><td><code>GET /api/v1/search</code></td><td><code>curl "${escapeHtml(base)}/api/v1/search?q=antora"</code></td></tr>
@@ -385,7 +385,7 @@ export function renderApiSandbox(publicUrl: string): string {
         <tr><td><code>GET /api/v1/backup/download</code></td><td><code>curl -o backup.json "${escapeHtml(base)}/api/v1/backup/download"</code></td></tr>
         <tr><td><code>GET /w/api.php</code></td><td><code>curl "${escapeHtml(base)}/w/api.php?action=query&amp;list=allpages&amp;format=json"</code></td></tr>
       </tbody>
-    </table></article>`;
+    </table></div></article>`;
 }
 
 export function renderGraphPage(opts: {
@@ -475,15 +475,15 @@ export function renderFederationPage(opts: {
       <li><strong>WebSub webhook subscribe:</strong> <code>POST /api/v1/federation/webhooks/subscribe</code> (${opts.webhookCount ?? 0} registered)</li>
     </ul>
     <h3>One-Way Subscriptions (${(opts.subscriptions || []).length})</h3>
-    <table class="wikitable sticky-header" style="width:100%;">
+    <div class="mw-table-wrap"><table class="wikitable sticky-header" style="width:100%;">
       <thead><tr><th>Prefix</th><th>Wiki</th><th>UUIDs</th><th>Model / Cursor</th><th>Mode</th></tr></thead>
       <tbody>${subRows || '<tr><td colspan="5">No one-way UUID-map subscriptions yet.</td></tr>'}</tbody>
-    </table>
+    </table></div>
     <h2>Layer 2 — Official Partnerships &amp; Trust Grants (Approval Required)</h2>
-    <table class="wikitable sticky-header" style="width:100%;">
+    <div class="mw-table-wrap"><table class="wikitable sticky-header" style="width:100%;">
       <thead><tr><th>Prefix</th><th>Partner</th><th>Base URL</th><th>Granted Scopes</th><th>Status</th><th>Slugs</th></tr></thead>
       <tbody>${peerRows || '<tr><td colspan="6">No approved partnership peers yet.</td></tr>'}</tbody>
-    </table>
+    </table></div>
     <h2>Zero-DNS Admin Notification Tiers</h2>
     <ul>
       <li><strong>Tier 0 In-App Inbox:</strong> ${opts.tiers.tier0Inbox ? "Active" : "Off"} (zero DNS)</li>
@@ -494,15 +494,15 @@ export function renderFederationPage(opts: {
     ${
       opts.isAdmin
         ? `<h2>Partnership Handshakes</h2>
-           <table class="wikitable sticky-header" style="width:100%;">
+           <div class="mw-table-wrap"><table class="wikitable sticky-header" style="width:100%;">
              <thead><tr><th>Direction</th><th>Peer</th><th>Prefix</th><th>Requested Scopes</th><th>Status</th></tr></thead>
              <tbody>${hsRows || '<tr><td colspan="5">No handshakes yet.</td></tr>'}</tbody>
-           </table>
+           </table></div>
            <h2>Admin Inbox</h2>
-           <table class="wikitable sticky-header" style="width:100%;">
+           <div class="mw-table-wrap"><table class="wikitable sticky-header" style="width:100%;">
              <thead><tr><th>When</th><th>Event</th><th>Channel</th></tr></thead>
              <tbody>${nRows || '<tr><td colspan="3">Inbox is empty.</td></tr>'}</tbody>
-           </table>`
+           </table></div>`
         : `<p>Sign in as an administrator at <a href="/wiki/Special:Login">Special:Login</a> to manage subscriptions, review partnership handshakes, and view the admin inbox.</p>`
     }
   </article>`;

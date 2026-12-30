@@ -9,6 +9,7 @@ import {
   parseTitle,
   parseWikitext,
   renderContent,
+  renderDiffTable,
   replaceSection,
   sanitizeHtml,
 } from "../src/index.js";
@@ -307,4 +308,23 @@ node "value"
   assert.ok(res.html.includes("cmk-check-in-progress"));
   assert.ok(res.html.includes("cmk-lang-island"));
   assert.ok(res.html.includes("cmk-toc"));
+});
+
+test("Infobox_software renders cleanly without trailing braces and parses external links", () => {
+  const tpl = `<noinclude>Software infobox.</noinclude><includeonly><table class="infobox"><caption class="infobox-title">{{{name|}}}</caption><tbody>{{#if:{{{developer|}}}|<tr><th>Developer</th><td>{{{developer}}}</td></tr>}}{{#if:{{{website|}}}|<tr><th>Website</th><td>{{{website}}}</td></tr>}}</tbody></table></includeonly>`;
+  const src = `{{Infobox_software\n|name=Antora Supplemental Wiki\n|developer=Ryan Johnson\n|website=[https://wiki.antora-supplemental.org wiki.antora-supplemental.org]\n}}`;
+  const res = parseWikitext(src, {
+    title: "Main_Page",
+    getTemplate: (t) => (t === "Template:Infobox software" ? tpl : null),
+  });
+  assert.ok(res.html.includes('<caption class="infobox-title">Antora Supplemental Wiki</caption>'));
+  assert.ok(!res.html.includes("}}"));
+  assert.ok(res.html.includes('<a class="external" href="https://wiki.antora-supplemental.org"'));
+});
+
+test("renderDiffTable wraps mw-diff in mw-table-wrap for server-side horizontal scroll", () => {
+  const rows = computeDiff("old line", "new line");
+  const html = renderDiffTable(rows);
+  assert.ok(html.startsWith('<div class="mw-table-wrap"><table class="mw-diff"'));
+  assert.ok(html.endsWith("</table></div>"));
 });

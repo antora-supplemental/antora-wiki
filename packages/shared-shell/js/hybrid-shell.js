@@ -147,6 +147,97 @@
     });
   }
 
+  function initSidebarDrawer() {
+    const toggle = document.getElementById("hybrid-sidebar-toggle");
+    const drawer = document.getElementById("mw-sidebar-drawer");
+    const backdrop = document.getElementById("mw-sidebar-backdrop");
+    const closeBtn = document.getElementById("mw-sidebar-close");
+    if (!toggle || !drawer || !backdrop || !closeBtn) return;
+
+    function getFocusable() {
+      return Array.from(
+        drawer.querySelectorAll(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((el) => el.offsetParent !== null);
+    }
+
+    function openDrawer() {
+      const prefsPop = document.getElementById("wiki-prefs-popover");
+      const prefsToggle = document.getElementById("wiki-prefs-toggle");
+      if (prefsPop && !prefsPop.hidden) {
+        prefsPop.hidden = true;
+        if (prefsToggle) prefsToggle.setAttribute("aria-expanded", "false");
+      }
+      drawer.classList.add("is-drawer-open");
+      backdrop.hidden = false;
+      document.documentElement.classList.add("mw-sidebar-open");
+      toggle.setAttribute("aria-expanded", "true");
+      closeBtn.focus();
+    }
+
+    function closeDrawer(restoreFocus) {
+      if (!drawer.classList.contains("is-drawer-open")) return;
+      drawer.classList.remove("is-drawer-open");
+      backdrop.hidden = true;
+      document.documentElement.classList.remove("mw-sidebar-open");
+      toggle.setAttribute("aria-expanded", "false");
+      if (restoreFocus && typeof toggle.focus === "function") {
+        toggle.focus();
+      }
+    }
+
+    toggle.addEventListener("click", () => {
+      if (drawer.classList.contains("is-drawer-open")) {
+        closeDrawer(true);
+      } else {
+        openDrawer();
+      }
+    });
+    closeBtn.addEventListener("click", () => closeDrawer(true));
+    backdrop.addEventListener("click", () => closeDrawer(true));
+
+    drawer.addEventListener("click", (ev) => {
+      const link = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
+      if (link && drawer.classList.contains("is-drawer-open")) {
+        closeDrawer(false);
+      }
+    });
+
+    document.addEventListener("keydown", (ev) => {
+      if (!drawer.classList.contains("is-drawer-open")) return;
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        closeDrawer(true);
+      } else if (ev.key === "Tab") {
+        const focusable = getFocusable();
+        if (!focusable.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement;
+        if (ev.shiftKey) {
+          if (active === first || !drawer.contains(active)) {
+            ev.preventDefault();
+            last.focus();
+          }
+        } else {
+          if (active === last || !drawer.contains(active)) {
+            ev.preventDefault();
+            first.focus();
+          }
+        }
+      }
+    });
+
+    if (window.matchMedia) {
+      const mq = window.matchMedia("(min-width: 1181px)");
+      const onWide = (e) => {
+        if (e.matches) closeDrawer(false);
+      };
+      if (typeof mq.addEventListener === "function") mq.addEventListener("change", onWide);
+    }
+  }
+
   function initAppearance() {
     const html = document.documentElement;
     const savedTheme = localStorage.getItem("antora-theme-mode") || "system";
@@ -517,6 +608,7 @@
     initAppearance();
     initTopbarHeightSync();
     initPrefsPopover();
+    initSidebarDrawer();
     initSidebarTabs();
     initTocScrollSpy();
     initCollapsibles();

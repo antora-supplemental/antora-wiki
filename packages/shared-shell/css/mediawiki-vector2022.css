@@ -180,6 +180,10 @@ body.mw-hybrid-body {
   border-left: 1px solid var(--border-color-muted);
 }
 
+.mw-sidebar-drawer-header {
+  display: none;
+}
+
 /* Left sidebar TOC & Wiki.js Tree switcher */
 .vector-sidebar-tabs {
   display: flex;
@@ -1642,6 +1646,41 @@ html.skin-theme-clientpref-night .mw-plusminus-neg { color: #f87171; }
   }
   .vector-column-start {
     display: none;
+  }
+  .vector-column-start.is-drawer-open {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 80;
+    width: min(19rem, 86vw);
+    max-width: 100vw;
+    max-height: 100dvh;
+    margin: 0;
+    padding: 0.9rem 1rem 1.5rem;
+    border-radius: 0;
+    border: 0;
+    border-right: 1px solid var(--border-color-base, var(--hybrid-border));
+    background: var(--background-color-base, var(--hybrid-elevated));
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28);
+    overflow-y: auto;
+    box-sizing: border-box;
+  }
+  .vector-column-start.is-drawer-open .mw-sidebar-drawer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.65rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--border-color-muted, var(--hybrid-border));
+  }
+  .mw-sidebar-drawer-title {
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-subtle, var(--hybrid-ink-muted));
   }
 }
 

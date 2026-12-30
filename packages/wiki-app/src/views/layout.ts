@@ -314,6 +314,9 @@ export function renderLayout(opts: LayoutOptions): string {
   <a class="skip-link" href="#content">Skip to content</a>
   <header class="hybrid-topbar" role="banner">
     <div class="hybrid-topbar-inner">
+      <button id="hybrid-sidebar-toggle" class="hybrid-icon-btn hybrid-sidebar-toggle" type="button" title="Contents &amp; explore" aria-label="Open contents and navigation" aria-expanded="false" aria-controls="mw-sidebar-drawer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
       <a class="hybrid-brand" href="/wiki/Main_Page">
         <span class="hybrid-brand-mark" aria-hidden="true">${modernMeta.brandMarkSvg}</span>
         <span class="hybrid-brand-title">${escapeHtml(opts.siteName)}</span>
@@ -409,7 +412,11 @@ export function renderLayout(opts: LayoutOptions): string {
     <div class="hybrid-container-card">
       <div class="mw-page-container">
         <div class="mw-page-container-inner">
-          <aside class="vector-column-start" aria-label="Contents and navigation">
+          <aside id="mw-sidebar-drawer" class="vector-column-start" aria-label="Contents and navigation">
+            <div class="mw-sidebar-drawer-header">
+              <span class="mw-sidebar-drawer-title">Contents &amp; Explore</span>
+              <button type="button" id="mw-sidebar-close" class="hybrid-icon-btn" aria-label="Close navigation">&times;</button>
+            </div>
             <div class="vector-sidebar-tabs" role="tablist">
               <button type="button" class="vector-sidebar-tab is-active" data-sidebar-tab="toc" role="tab" aria-selected="true" aria-controls="sidebar-panel-toc" id="sidebar-tab-toc">Contents</button>
               <button type="button" class="vector-sidebar-tab" data-sidebar-tab="tree" role="tab" aria-selected="false" aria-controls="sidebar-panel-tree" id="sidebar-tab-tree">Explore</button>
@@ -499,6 +506,8 @@ export function renderLayout(opts: LayoutOptions): string {
       </div>
     </div>
   </div>
+
+  <div id="mw-sidebar-backdrop" class="mw-sidebar-backdrop" hidden></div>
 
   <footer class="hybrid-footer" role="contentinfo">
     <div>
