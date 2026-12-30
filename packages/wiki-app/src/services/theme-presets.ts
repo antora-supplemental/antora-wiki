@@ -246,9 +246,64 @@ html[data-ui-skin="modern"].skin-theme-clientpref-night {
   --modern-mark-bg: linear-gradient(145deg, #222d3c, #141a22);
   --modern-mark-fg: #2dd4bf;
 }
+
+html[data-theme-preset="devcentr"] .hybrid-brand-mark,
+html[data-theme-preset="devcentr"].dark-theme .hybrid-brand-mark,
+html[data-theme-preset="devcentr"].skin-theme-clientpref-night .hybrid-brand-mark,
+html[data-theme-preset="devcentr"][data-ui-skin="modern"] .hybrid-brand-mark {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+html[data-theme-preset="devcentr"] .hybrid-brand-mark svg,
+html[data-theme-preset="devcentr"][data-ui-skin="modern"] .hybrid-brand-mark svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
 `.trim();
 
-const DEVCENTR_MARK_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2.5 21 8.5 17.5 19.5 6.5 19.5 3 8.5"/><circle cx="12" cy="11.5" r="2.2" fill="currentColor" stroke="none"/><path d="M12 2.5v6.8M21 8.5l-7 2.2M3 8.5l7 2.2M17.5 19.5l-4-6.1M6.5 19.5l4-6.1" opacity="0.65"/></svg>`;
+const DEVCENTR_MARK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" aria-hidden="true"><defs><linearGradient id="dc-brand-arc" x1="14" y1="108" x2="108" y2="20" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#0F766E"/><stop offset="55%" stop-color="#0D9488"/><stop offset="100%" stop-color="#14B8A6"/></linearGradient><linearGradient id="dc-brand-hub" x1="47" y1="47" x2="81" y2="81" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#2DD4BF"/><stop offset="100%" stop-color="#0D9488"/></linearGradient><linearGradient id="dc-brand-node" x1="100" y1="55" x2="118" y2="73" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#2DD4BF"/><stop offset="100%" stop-color="#14B8A6"/></linearGradient></defs><path fill="url(#dc-brand-arc)" d="M104.13 27.87 A54 54 0 1 0 104.13 100.13 A9 9 0 0 0 90.75 88.09 A36 36 0 1 1 90.75 39.91 A9 9 0 0 0 104.13 27.87 Z"/><circle cx="109" cy="64" r="9" fill="url(#dc-brand-node)"/><rect x="47" y="47" width="34" height="34" rx="6" transform="rotate(45 64 64)" fill="url(#dc-brand-hub)"/></svg>`;
+
+const DEVCENTR_FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="DevCentr">
+  <title>DevCentr — Orbital Core (Glyph)</title>
+  <defs>
+    <linearGradient id="dcA-arc" x1="14" y1="108" x2="108" y2="20" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F766E"/>
+      <stop offset="55%" stop-color="#0D9488"/>
+      <stop offset="100%" stop-color="#14B8A6"/>
+    </linearGradient>
+    <linearGradient id="dcA-hub" x1="47" y1="47" x2="81" y2="81" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2DD4BF"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="dcA-node" x1="100" y1="55" x2="118" y2="73" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2DD4BF"/>
+      <stop offset="100%" stop-color="#14B8A6"/>
+    </linearGradient>
+  </defs>
+  <!-- Open orbital C-arc (R_mid=45, thickness=18, gap ±42° centered at 3 o'clock, rounded caps r=9) -->
+  <path fill="url(#dcA-arc)" d="M104.13 27.87 A54 54 0 1 0 104.13 100.13 A9 9 0 0 0 90.75 88.09 A36 36 0 1 1 90.75 39.91 A9 9 0 0 0 104.13 27.87 Z"/>
+  <!-- Anchored satellite node on exact orbit radius R_mid=45 -->
+  <circle cx="109" cy="64" r="9" fill="url(#dcA-node)"/>
+  <!-- Center-of-gravity rotated diamond hub -->
+  <rect x="47" y="47" width="34" height="34" rx="6" transform="rotate(45 64 64)" fill="url(#dcA-hub)"/>
+</svg>`;
+
+const ANTORA_FAVICON_SVG = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="antora-supplemental">
+  <!-- Stacked pages + leaf: supplemental docs tooling around Antora -->
+  <rect x="11" y="12" width="28" height="36" rx="4.5" fill="#81C784"/>
+  <rect x="19" y="18" width="28" height="36" rx="4.5" fill="#F3FAF5" stroke="#1B5E20" stroke-width="2.25"/>
+  <path stroke="#2E7D32" stroke-width="2.5" stroke-linecap="round" fill="none"
+        d="M26.5 28.5h13.5M26.5 35h11M26.5 41.5h7.5"/>
+  <!-- Leaf accent (supplemental growth) -->
+  <path fill="#1B5E20"
+        d="M44 14c8.5 2.2 13.5 9.2 12.2 16.8-6.5-.6-12.4-4.8-15.2-11.2 3.2-2.4 6.5-4.2 10-5-3.6.4-7 1.5-9.8 3.4C41.4 16.4 42.2 14.8 44 14z"/>
+  <path fill="#A5D6A7"
+        d="M41.8 30.5c2.4-4.6 6.8-7.8 11.8-9-1.6 5.8-6 10.2-11.8 12.2-.5-1.1-.5-2.1 0-3.2z"/>
+</svg>`;
 
 const DEVCENTR_BACKDROP_SVG = `<svg viewBox="0 0 1200 320" preserveAspectRatio="xMidYMid slice" fill="none" aria-hidden="true"><g stroke="var(--hybrid-accent)" stroke-width="1" opacity="0.22"><path d="M0 64H1200M0 128H1200M0 192H1200M0 256H1200"/><path d="M120 0V320M240 0V320M360 0V320M480 0V320M600 0V320M720 0V320M840 0V320M960 0V320M1080 0V320"/></g><g stroke="var(--hybrid-accent)" stroke-width="1.6" stroke-linecap="round" opacity="0.45"><path d="M600 128L720 64L840 128L960 64L1080 128"/><path d="M720 64L720 192L840 256L960 192L1080 128"/><path d="M840 128L840 256M600 128L720 192"/></g><g fill="var(--hybrid-accent)" opacity="0.55"><circle cx="600" cy="128" r="4"/><circle cx="720" cy="64" r="5"/><circle cx="840" cy="128" r="6"/><circle cx="960" cy="64" r="4.5"/><circle cx="1080" cy="128" r="5"/><circle cx="720" cy="192" r="4.5"/><circle cx="840" cy="256" r="4"/><circle cx="960" cy="192" r="5"/></g></svg>`;
 
@@ -296,6 +351,14 @@ export function getThemePresetCss(preset?: string): string {
     return ANTORA_SUPPLEMENTAL_CSS;
   }
   return DEVCENTR_CSS;
+}
+
+export function getFaviconSvg(preset?: string): string {
+  const key = getThemePresetKey(preset);
+  if (key === "antora-supplemental") {
+    return ANTORA_FAVICON_SVG;
+  }
+  return DEVCENTR_FAVICON_SVG;
 }
 
 export function getPartnerOrgLinks(orgKey?: string): PartnerOrgLink[] {

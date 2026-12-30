@@ -59,6 +59,27 @@ test("theme presets and partner-org footer links isolate Antora Supplemental gre
   const dFooter = dHtml.split("<footer")[1] || "";
   assert.ok(dFooter.includes("https://antora-supplemental.org/"));
   assert.ok(!dFooter.includes("https://devcentr.org"));
+
+  // DevCentr canonical Orbital Core brand mark & favicon
+  assert.ok(dHtml.includes('<link rel="icon" type="image/svg+xml" href="/favicon.svg" />'));
+  assert.ok(dHtml.includes("M104.13 27.87"));
+  assert.ok(!dHtml.includes('polygon points="12 2.5'));
+
+  const dFav = await devcentr.req("/favicon.svg");
+  assert.equal(dFav.status, 200);
+  assert.ok((dFav.headers.get("content-type") || "").startsWith("image/svg+xml"));
+  const dFavBody = await dFav.text();
+  assert.ok(dFavBody.includes("DevCentr"));
+  assert.ok(dFavBody.includes("M104.13 27.87"));
+
+  const dFavIco = await devcentr.req("/favicon.ico");
+  assert.equal(dFavIco.status, 302);
+  assert.equal(dFavIco.headers.get("location"), "/favicon.svg");
+
+  const aFav = await antora.req("/favicon.svg");
+  assert.equal(aFav.status, 200);
+  assert.ok((aFav.headers.get("content-type") || "").startsWith("image/svg+xml"));
+  assert.ok((await aFav.text()).includes("antora-supplemental"));
 });
 
 test("Special:Settings shows 4-tier edit policy and unconfigured backup_repo notice", async () => {

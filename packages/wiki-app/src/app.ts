@@ -51,7 +51,7 @@ import { GraphRepository } from "./services/graph.js";
 import { AdminNotifier } from "./services/notifier.js";
 import { loadMediaFile, storeMediaFile } from "./services/storage.js";
 import { resolveTenantFromRequest, TenantRepository } from "./services/tenant.js";
-import { getPartnerOrgLinks, getThemePresetCss, getThemePresetKey } from "./services/theme-presets.js";
+import { getFaviconSvg, getPartnerOrgLinks, getThemePresetCss, getThemePresetKey } from "./services/theme-presets.js";
 import { renderArticleBody, renderMissingPage } from "./views/article.js";
 import { renderEditorBody } from "./views/editor.js";
 import { renderDiffBody, renderHistoryBody } from "./views/history.js";
@@ -157,7 +157,17 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
     }
   });
 
-  // Robots & Sitemap (web-crawlability)
+  // Robots, Sitemap & Favicon (web-crawlability & branding)
+  app.get("/favicon.svg", (c) => {
+    const svg = getFaviconSvg(c.env.WIKI_THEME_PRESET);
+    return c.body(svg, 200, {
+      "Content-Type": "image/svg+xml; charset=utf-8",
+      "Cache-Control": "public, max-age=86400",
+    });
+  });
+
+  app.get("/favicon.ico", (c) => c.redirect("/favicon.svg", 302));
+
   app.get("/robots.txt", (c) => {
     const pub = getPublicUrl(c);
     return c.text(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /special/\nSitemap: ${pub}/sitemap.xml\n`);

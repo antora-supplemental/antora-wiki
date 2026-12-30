@@ -260,6 +260,7 @@ export function renderLayout(opts: LayoutOptions): string {
   ${opts.pageMeta?.diataxis || opts.pageMeta?.docType ? `<meta name="dcterms.type" content="${escapeHtml(opts.pageMeta.diataxis || opts.pageMeta.docType || "")}" />` : ""}
   ${opts.pageMeta?.canonicalDocsUrl ? `<meta name="dcterms.source" content="${escapeHtml(opts.pageMeta.canonicalDocsUrl)}" />` : ""}
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <script>
     (function () {
       try {

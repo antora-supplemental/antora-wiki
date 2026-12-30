@@ -159,6 +159,12 @@ body.valentus-body-host,
   flex-shrink: 0;
 }
 
+.hybrid-brand-mark svg {
+  width: 17px;
+  height: 17px;
+  display: block;
+}
+
 html.dark-theme .hybrid-brand-mark,
 html.skin-theme-clientpref-night .hybrid-brand-mark {
   background: var(--hybrid-brand-grad, linear-gradient(135deg, var(--hybrid-accent), var(--hybrid-accent-hover)));
