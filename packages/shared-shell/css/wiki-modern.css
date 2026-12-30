@@ -494,7 +494,8 @@ html[data-ui-skin="modern"] .mw-content-container {
   border-radius: var(--modern-radius-card);
   padding: 1.75rem 2rem;
   box-shadow: var(--modern-shadow-card);
-  max-width: none;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 /* Modern Typography & Toolbar */
@@ -565,7 +566,7 @@ html[data-ui-skin="modern"] .mw-parser-output h2 {
 /* Modern Portal Cards on Main Page */
 html[data-ui-skin="modern"] .mw-portal-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15.5rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(15.5rem, 100%), 1fr));
   gap: 1rem;
   margin: 1.25rem 0;
 }
@@ -672,6 +673,12 @@ html[data-ui-skin="modern"] table.sticky-header thead th {
 @media (max-width: 680px) {
   html[data-ui-skin="modern"] .hybrid-search-form {
     height: 2rem;
+  }
+  html[data-ui-skin="modern"] .vector-page-toolbar {
+    padding-bottom: 0.55rem;
+  }
+  html[data-ui-skin="modern"] .vector-menu-tabs + .vector-menu-tabs {
+    border-left-color: var(--modern-border);
   }
 }
 

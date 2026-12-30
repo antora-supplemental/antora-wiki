@@ -352,31 +352,31 @@ export function renderLayout(opts: LayoutOptions): string {
             <div class="wiki-prefs-group">
               <span class="wiki-prefs-label">Interface</span>
               <div class="wiki-prefs-seg">
-                <label><input type="radio" name="mw-ui-skin" value="modern"${initialSkin === "modern" ? " checked" : ""} /> Modern</label>
-                <label><input type="radio" name="mw-ui-skin" value="classic"${initialSkin === "classic" ? " checked" : ""} /> Classic</label>
+                <label class="${initialSkin === "modern" ? "is-selected" : ""}"><input type="radio" name="mw-ui-skin-pop" value="modern"${initialSkin === "modern" ? " checked" : ""} /> Modern</label>
+                <label class="${initialSkin === "classic" ? "is-selected" : ""}"><input type="radio" name="mw-ui-skin-pop" value="classic"${initialSkin === "classic" ? " checked" : ""} /> Classic</label>
               </div>
             </div>
             <div class="wiki-prefs-group">
               <span class="wiki-prefs-label">Text size</span>
               <div class="wiki-prefs-seg">
-                <label><input type="radio" name="mw-font-size" value="0" /> Small</label>
-                <label><input type="radio" name="mw-font-size" value="1" checked /> Std</label>
-                <label><input type="radio" name="mw-font-size" value="2" /> Large</label>
+                <label><input type="radio" name="mw-font-size-pop" value="0" /> Small</label>
+                <label class="is-selected"><input type="radio" name="mw-font-size-pop" value="1" checked /> Std</label>
+                <label><input type="radio" name="mw-font-size-pop" value="2" /> Large</label>
               </div>
             </div>
             <div class="wiki-prefs-group">
               <span class="wiki-prefs-label">Width</span>
               <div class="wiki-prefs-seg">
-                <label><input type="radio" name="mw-content-width" value="1" checked /> Standard</label>
-                <label><input type="radio" name="mw-content-width" value="0" /> Wide</label>
+                <label class="is-selected"><input type="radio" name="mw-content-width-pop" value="1" checked /> Standard</label>
+                <label><input type="radio" name="mw-content-width-pop" value="0" /> Wide</label>
               </div>
             </div>
             <div class="wiki-prefs-group">
               <span class="wiki-prefs-label">Color</span>
               <div class="wiki-prefs-seg">
-                <label><input type="radio" name="mw-theme" value="system" checked /> Auto</label>
-                <label><input type="radio" name="mw-theme" value="light" /> Light</label>
-                <label><input type="radio" name="mw-theme" value="dark" /> Dark</label>
+                <label class="is-selected"><input type="radio" name="mw-theme-pop" value="system" checked /> Auto</label>
+                <label><input type="radio" name="mw-theme-pop" value="light" /> Light</label>
+                <label><input type="radio" name="mw-theme-pop" value="dark" /> Dark</label>
               </div>
             </div>
             <label style="display:inline-flex;align-items:center;gap:0.4rem;font-size:0.78rem;cursor:pointer;">

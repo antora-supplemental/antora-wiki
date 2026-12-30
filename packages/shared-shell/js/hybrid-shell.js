@@ -26,15 +26,22 @@
     return val === "classic" || val === "modern" ? val : null;
   }
 
+  function syncRadioGroup(selector, value) {
+    document.querySelectorAll(selector).forEach((r) => {
+      const matched = r.value === value;
+      r.checked = matched;
+      const lbl = r.closest("label");
+      if (lbl) lbl.classList.toggle("is-selected", matched);
+    });
+  }
+
   function syncUiSkinControls(skin) {
     document.querySelectorAll("[data-ui-skin-btn]").forEach((btn) => {
       const active = btn.getAttribute("data-ui-skin-btn") === skin;
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-pressed", String(active));
     });
-    document.querySelectorAll('input[name="mw-ui-skin"]').forEach((r) => {
-      r.checked = r.value === skin;
-    });
+    syncRadioGroup('input[name="mw-ui-skin"], input[name="mw-ui-skin-pop"]', skin);
   }
 
   function applyUiSkin(rawSkin, opts) {
@@ -104,7 +111,7 @@
       });
     });
 
-    document.querySelectorAll('input[name="mw-ui-skin"]').forEach((r) => {
+    document.querySelectorAll('input[name="mw-ui-skin"], input[name="mw-ui-skin-pop"]').forEach((r) => {
       r.addEventListener("change", () => {
         if (r.checked) applyUiSkin(r.value, { animate: true, persist: true });
       });
@@ -166,26 +173,24 @@
         const next = html.classList.contains("dark-theme") ? "light" : "dark";
         localStorage.setItem("antora-theme-mode", next);
         applyTheme(next);
-        document.querySelectorAll('input[name="mw-theme"]').forEach((r) => {
-          r.checked = r.value === next;
-        });
+        syncRadioGroup('input[name="mw-theme"], input[name="mw-theme-pop"]', next);
       });
     }
 
-    document.querySelectorAll('input[name="mw-theme"]').forEach((r) => {
-      r.checked = r.value === savedTheme;
+    const themeSel = 'input[name="mw-theme"], input[name="mw-theme-pop"]';
+    syncRadioGroup(themeSel, savedTheme);
+    document.querySelectorAll(themeSel).forEach((r) => {
       r.addEventListener("change", () => {
         if (!r.checked) return;
         localStorage.setItem("antora-theme-mode", r.value);
         applyTheme(r.value);
-        document.querySelectorAll('input[name="mw-theme"]').forEach((o) => {
-          o.checked = o.value === r.value;
-        });
+        syncRadioGroup(themeSel, r.value);
       });
     });
 
-    document.querySelectorAll('input[name="mw-font-size"]').forEach((r) => {
-      r.checked = r.value === savedSize;
+    const fontSel = 'input[name="mw-font-size"], input[name="mw-font-size-pop"]';
+    syncRadioGroup(fontSel, savedSize);
+    document.querySelectorAll(fontSel).forEach((r) => {
       r.addEventListener("change", () => {
         if (!r.checked) return;
         localStorage.setItem("mw-font-size", r.value);
@@ -195,21 +200,18 @@
           "vector-feature-custom-font-size-clientpref-2"
         );
         html.classList.add("vector-feature-custom-font-size-clientpref-" + r.value);
-        document.querySelectorAll('input[name="mw-font-size"]').forEach((o) => {
-          o.checked = o.value === r.value;
-        });
+        syncRadioGroup(fontSel, r.value);
       });
     });
 
-    document.querySelectorAll('input[name="mw-content-width"]').forEach((r) => {
-      r.checked = r.value === savedWidth;
+    const widthSel = 'input[name="mw-content-width"], input[name="mw-content-width-pop"]';
+    syncRadioGroup(widthSel, savedWidth);
+    document.querySelectorAll(widthSel).forEach((r) => {
       r.addEventListener("change", () => {
         if (!r.checked) return;
         localStorage.setItem("mw-content-width", r.value);
         html.classList.toggle("vector-feature-limited-width-clientpref-0", r.value === "0");
-        document.querySelectorAll('input[name="mw-content-width"]').forEach((o) => {
-          o.checked = o.value === r.value;
-        });
+        syncRadioGroup(widthSel, r.value);
       });
     });
 

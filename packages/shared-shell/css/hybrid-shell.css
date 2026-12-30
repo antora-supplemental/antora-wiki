@@ -369,11 +369,18 @@ html.wiki-vt-ui-swap::view-transition-new(wiki-ui-switcher) {
   cursor: pointer;
 }
 
-.wiki-prefs-seg label:has(input:checked) {
+.wiki-prefs-seg input[type="radio"] {
+  accent-color: var(--hybrid-accent);
+  margin: 0;
+}
+
+.wiki-prefs-seg label:has(input:checked),
+.wiki-prefs-seg label.is-selected {
   border-color: var(--hybrid-accent);
   background: var(--hybrid-accent-soft);
   color: var(--hybrid-accent);
   font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--hybrid-accent);
 }
 
 .wiki-prefs-tools {

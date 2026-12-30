@@ -207,4 +207,20 @@ test("dual-skin Modern default, ?ui= override, org-specific hero, and Special:Se
   assert.ok(shellCss.includes("@media (max-width: 960px)"));
   assert.ok(shellCss.includes("@media (max-width: 680px)"));
   assert.ok(shellCss.includes("flex-wrap: wrap"));
+
+  // Popover radio groups must not collide with right-rail radio groups
+  assert.ok(dcModern.includes('name="mw-ui-skin-pop"'));
+  assert.ok(dcModern.includes('name="mw-font-size-pop"'));
+  assert.ok(dcModern.includes('name="mw-content-width-pop"'));
+  assert.ok(dcModern.includes('name="mw-theme-pop"'));
+  assert.ok(dcModern.includes('name="mw-ui-skin"'));
+  assert.ok(dcModern.includes('name="mw-font-size"'));
+
+  const vectorCss = readFileSync(join(appRoot, "public/assets/shell/css/mediawiki-vector2022.css"), "utf8");
+  assert.ok(vectorCss.includes("overflow-x: auto"));
+  assert.ok(vectorCss.includes(".vector-menu-tabs + .vector-menu-tabs"));
+
+  const shellJs = readFileSync(join(appRoot, "public/assets/shell/js/hybrid-shell.js"), "utf8");
+  assert.ok(shellJs.includes("mw-ui-skin-pop"));
+  assert.ok(shellJs.includes("syncRadioGroup"));
 });
