@@ -74,6 +74,8 @@ function register(context, payload) {
   const wikiTitle = String(pickConfig(config, "wikiTitle", "wiki_title") || "Companion Wiki");
   const docsLabel = String(pickConfig(config, "docsLabel", "docs_label") || "Docs");
   const wikiLabel = String(pickConfig(config, "wikiLabel", "wiki_label") || "Wiki");
+  const rawWikiSkin = String(pickConfig(config, "wikiSkin", "wiki_skin") || "").trim().toLowerCase();
+  const wikiSkin = rawWikiSkin === "modern" || rawWikiSkin === "classic" ? rawWikiSkin : "";
   const missingTargetPolicy = pickConfig(config, "missingTargetPolicy", "missing_target_policy") === "strict" ? "strict" : "loose";
   const privateDocs = Boolean(pickConfig(config, "privateDocs", "private_docs"));
   const rawExportManifest = pickConfig(config, "exportManifest", "export_manifest");
@@ -166,11 +168,12 @@ function register(context, payload) {
     const safeWikiTitle = escapeHtml(wikiTitle);
     const safeDocsLabel = escapeHtml(docsLabel);
     const safeWikiLabel = escapeHtml(wikiLabel);
+    const wikiMainHref = `${safeWikiUrl}/wiki/Main_Page${wikiSkin ? `?ui=${wikiSkin}` : ""}`;
 
     const navbarBtnHtml =
       `\n      <nav class="hybrid-switcher hybrid-nav-switcher" data-wiki-bridge="navbar" aria-label="Surface switcher">` +
       `<span class="hybrid-switcher-link is-active" aria-current="page">${safeDocsLabel}</span>` +
-      `<a class="hybrid-switcher-link" href="${safeWikiUrl}/wiki/Main_Page" rel="noopener" title="Open ${safeWikiTitle} (companion live wiki)" aria-label="Switch to ${safeWikiTitle}">${safeWikiLabel}</a>` +
+      `<a class="hybrid-switcher-link" href="${wikiMainHref}" rel="noopener" title="Open ${safeWikiTitle} (companion live wiki)" aria-label="Switch to ${safeWikiTitle}">${safeWikiLabel}</a>` +
       `</nav>`;
 
     const footerNote = privateDocs
@@ -180,14 +183,16 @@ function register(context, payload) {
       `\n  <div class="footer-related hybrid-footer-wiki" data-wiki-bridge="footer" aria-label="Companion Wiki">` +
       `\n    <p class="footer-related-label">Companion Wiki</p>` +
       `\n    <p class="footer-related-links">` +
-      `\n      <a href="${safeWikiUrl}/wiki/Main_Page" rel="noopener">${safeWikiTitle}</a>` +
+      `\n      <a href="${wikiMainHref}" rel="noopener">${safeWikiTitle}</a>` +
+      `\n      &middot; <a href="${safeWikiUrl}/wiki/Main_Page?ui=modern" rel="noopener">Modern</a>` +
+      `\n      &middot; <a href="${safeWikiUrl}/wiki/Main_Page?ui=classic" rel="noopener">Classic</a>` +
       `\n      &middot; <a href="${safeWikiUrl}/wiki/Special:RecentChanges" rel="noopener">Recent changes</a>` +
       `\n      &middot; <a href="${safeWikiUrl}/wiki/Special:Search" rel="noopener">Unified search</a>` +
       `\n      <span class="hybrid-footer-wiki-note">${footerNote}</span>` +
       `\n    </p>` +
       `\n  </div>`;
 
-    const stripHtml = `<div class="hybrid-docs-strip" role="region" aria-label="Companion Wiki bridge"><span><span class="hybrid-badge hybrid-badge-docs">Antora 3 Docs</span> ${escapeHtml(docsTitle)} &middot; Normative Git-backed specs</span><a href="${safeWikiUrl}/wiki/Main_Page" rel="noopener">Open ${safeWikiTitle} &rarr;</a></div>`;
+    const stripHtml = `<div class="hybrid-docs-strip" role="region" aria-label="Companion Wiki bridge"><span><span class="hybrid-badge hybrid-badge-docs">Antora 3 Docs</span> ${escapeHtml(docsTitle)} &middot; Normative Git-backed specs</span><a href="${wikiMainHref}" rel="noopener">Open ${safeWikiTitle} &rarr;</a></div>`;
 
     for (const page of pages) {
       let html = page.contents.toString("utf8");

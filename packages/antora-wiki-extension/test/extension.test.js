@@ -244,4 +244,35 @@ test("wiki-bridge places [Docs | Wiki] switcher after .navbar-brand and supports
   assert.ok(composed.includes('<span class="hybrid-switcher-link is-active" aria-current="page">Handbook</span>'));
   assert.ok(composed.includes('>Wiki</a>'));
   assert.ok(composed.indexOf('data-wiki-bridge="navbar"') < composed.indexOf('class="navbar-end"'));
+  assert.ok(composed.includes('href="https://wiki.devcentr.org/wiki/Main_Page?ui=modern"'));
+  assert.ok(composed.includes('href="https://wiki.devcentr.org/wiki/Main_Page?ui=classic"'));
+});
+
+test("wiki-bridge optional wikiSkin appends ?ui= to navbar Wiki link", () => {
+  const handlers = new Map();
+  const context = {
+    on(event, fn) { handlers.set(event, fn); },
+    getLogger() { return { info() {}, warn() {}, error() {} }; },
+  };
+  register(context, {
+    config: {
+      wikiUrl: "https://wiki.devcentr.org",
+      wikiTitle: "DevCentr Wiki",
+      wikiSkin: "classic",
+    },
+  });
+  const pageObj = {
+    src: { version: "1.0", component: "home", module: "ROOT", relative: "index.adoc", stem: "index" },
+    pub: { url: "/home/" },
+    out: { path: "home/index.html" },
+    asciidoc: { doctitle: "Home" },
+    contents: Buffer.from(`<!DOCTYPE html><html><head></head><body><nav class="navbar"><div class="navbar-brand"><a href="/">Home</a></div><div class="navbar-end"></div></nav><footer class="footer"></footer></body></html>`),
+  };
+  handlers.get("pagesComposed")({
+    contentCatalog: { getPages: () => [pageObj] },
+    playbook: { site: { title: "DevCentr Docs" } },
+  });
+  const composed = pageObj.contents.toString("utf8");
+  assert.ok(composed.includes('href="https://wiki.devcentr.org/wiki/Main_Page?ui=classic"'));
+  assert.ok(composed.includes('href="https://wiki.devcentr.org/wiki/Main_Page?ui=modern"'));
 });
