@@ -42,7 +42,29 @@ export class WikiClient {
     return this.request("GET", `/api/v1/pages/${encodeURIComponent(title)}`);
   }
 
-  putPage(title: string, payload: { content: string; contentModel?: string; summary?: string; section?: number; isMinor?: boolean; baseRevId?: number }) {
+  putPage(
+    title: string,
+    payload: {
+      content: string;
+      contentModel?: string;
+      summary?: string;
+      section?: number;
+      isMinor?: boolean;
+      baseRevId?: number;
+      harness?: string;
+      model?: string;
+      metadata?: {
+        description?: string;
+        audience?: string;
+        usageContext?: string;
+        status?: string;
+        diataxis?: string;
+        docType?: string;
+        keywords?: string[];
+        canonicalDocsUrl?: string;
+      };
+    }
+  ) {
     return this.request("PUT", `/api/v1/pages/${encodeURIComponent(title)}`, payload);
   }
 

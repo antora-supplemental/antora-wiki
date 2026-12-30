@@ -19,6 +19,7 @@ async function makeInstance(envOverrides: Partial<WikiEnv>, profile: "antora-sup
   await adapter.execSchema(readFileSync(join(appRoot, "migrations/0002_multi_tenant.sql"), "utf8"));
   await adapter.execSchema(readFileSync(join(appRoot, "migrations/0003_graph_provenance_federation.sql"), "utf8"));
   await adapter.execSchema(readFileSync(join(appRoot, "migrations/0004_stewardship_and_oidc.sql"), "utf8"));
+  await adapter.execSchema(readFileSync(join(appRoot, "migrations/0005_page_context_metadata.sql"), "utf8"));
   const repo = new WikiRepository(adapter);
   await seedWikiDatabase(repo, profile);
   const env: WikiEnv = {

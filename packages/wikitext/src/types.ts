@@ -1,4 +1,36 @@
-export type ContentModel = "wikitext" | "markdown" | "asciidoc" | "json" | "css" | "javascript" | "plain";
+export type ContentModel =
+  | "wikitext"
+  | "markdown"
+  | "asciidoc"
+  | "centrmark"
+  | "json"
+  | "css"
+  | "javascript"
+  | "plain";
+
+export interface StructuredAuthorCredit {
+  name: string;
+  harness?: string;
+  model?: string;
+  /** Legacy attribution string when source used `<Agent> on behalf of <Person>` or `<Person> via <Agent>` without explicit harness/model keys */
+  legacyAgent?: string;
+  raw?: string;
+}
+
+export interface PageContextMetadata {
+  description?: string;
+  audience?: string;
+  usageContext?: string;
+  status?: string;
+  diataxis?: string;
+  docType?: string;
+  keywords?: string[];
+  origAuthor?: StructuredAuthorCredit;
+  lastAuthor?: StructuredAuthorCredit;
+  origCreatedAt?: string;
+  lastEditedAt?: string;
+  canonicalDocsUrl?: string;
+}
 
 export interface TocEntry {
   id: string;
@@ -50,4 +82,5 @@ export interface RenderResult {
   noToc: boolean;
   noEditSection: boolean;
   sections: Array<{ index: number; level: number; heading: string; id: string }>;
+  metadata?: PageContextMetadata;
 }

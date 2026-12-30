@@ -1,12 +1,76 @@
 import { renderCodeBlock } from "./highlighter.js";
+import { normalizePageMetadata, parseAuthorCredit, parseKeywords } from "./metadata.js";
 import { makeHeadingId, parseTitle, slugToHref } from "./namespaces.js";
 import { decodeCommonEntities, escapeHtml, sanitizeHtml, sanitizeTemplateStyles, sanitizeUrl } from "./sanitizer.js";
 import { parseWikiTable } from "./tables.js";
 import { createExpandTracker, expandTemplates } from "./templates.js";
-import type { RenderContext, RenderResult, TocEntry } from "./types.js";
+import type { PageContextMetadata, RenderContext, RenderResult, TocEntry } from "./types.js";
+
+function extractPageMetaTag(src: string): { source: string; metadata: PageContextMetadata } {
+  const meta: PageContextMetadata = {};
+  const re = /\{\{\s*Page_meta\s*\|([\s\S]*?)\}\}/gi;
+  const cleaned = src.replace(re, (_m, body: string) => {
+    const parts = body.split("|");
+    for (const part of parts) {
+      const eq = part.indexOf("=");
+      if (eq <= 0) continue;
+      const key = part.slice(0, eq).trim().toLowerCase().replace(/-/g, "_");
+      const val = part.slice(eq + 1).trim();
+      if (!val) continue;
+      switch (key) {
+        case "description":
+          meta.description = val;
+          break;
+        case "audience":
+          meta.audience = val;
+          break;
+        case "usage_context":
+          meta.usageContext = val;
+          break;
+        case "status":
+          meta.status = val;
+          break;
+        case "diataxis":
+          meta.diataxis = val;
+          break;
+        case "doc_type":
+          meta.docType = val;
+          break;
+        case "keywords":
+        case "tags":
+          meta.keywords = parseKeywords(val);
+          break;
+        case "orig_author": {
+          const c = parseAuthorCredit(val);
+          if (c) meta.origAuthor = c;
+          break;
+        }
+        case "last_author": {
+          const c = parseAuthorCredit(val);
+          if (c) meta.lastAuthor = c;
+          break;
+        }
+        case "created":
+        case "orig_created_at":
+          meta.origCreatedAt = val;
+          break;
+        case "last_edited":
+          meta.lastEditedAt = val;
+          break;
+        case "canonical_docs_url":
+          meta.canonicalDocsUrl = val;
+          break;
+        default:
+          break;
+      }
+    }
+    return "";
+  });
+  return { source: cleaned, metadata: normalizePageMetadata(meta) };
+}
 
 export function parseWikitext(rawSource: string, ctx: RenderContext): RenderResult {
-  const source = (rawSource || "").replace(/\r\n/g, "\n");
+  const { source, metadata } = extractPageMetaTag((rawSource || "").replace(/\r\n/g, "\n"));
   const linksSet = new Set<string>();
   const categoriesSet = new Set<string>();
   const styles: string[] = [];
@@ -381,6 +445,7 @@ export function parseWikitext(rawSource: string, ctx: RenderContext): RenderResu
     noToc,
     noEditSection,
     sections,
+    metadata,
   };
 }
 

@@ -1,7 +1,9 @@
+import { renderCentrMark } from "./centrmark.js";
 import { renderCodeBlock } from "./highlighter.js";
+import { normalizePageMetadata, parseAuthorCredit, parseKeywords } from "./metadata.js";
 import { makeHeadingId, parseTitle, slugToHref } from "./namespaces.js";
 import { escapeHtml, sanitizeHtml, sanitizeUrl } from "./sanitizer.js";
-import type { ContentModel, RenderContext, RenderResult, TocEntry } from "./types.js";
+import type { ContentModel, PageContextMetadata, RenderContext, RenderResult, TocEntry } from "./types.js";
 import { parseWikitext } from "./wikitext-parser.js";
 
 export function renderContent(source: string, contentModel: ContentModel, ctx: RenderContext): RenderResult {
@@ -12,6 +14,8 @@ export function renderContent(source: string, contentModel: ContentModel, ctx: R
       return renderMarkdown(source, ctx);
     case "asciidoc":
       return renderAsciiDoc(source, ctx);
+    case "centrmark":
+      return renderCentrMark(source, ctx);
     case "json":
       return renderJson(source);
     case "css":
@@ -75,14 +79,131 @@ function renderJson(source: string): RenderResult {
   };
 }
 
+function parseSimpleYamlFrontmatter(block: string): { metadata: PageContextMetadata; categories: string[] } {
+  const meta: PageContextMetadata = {};
+  const categories = new Set<string>();
+  const lines = block.replace(/\r\n/g, "\n").split("\n");
+  const unquote = (v: string) => {
+    const t = v.trim();
+    if ((t.startsWith('"') && t.endsWith('"')) || (t.startsWith("'") && t.endsWith("'"))) {
+      return t.slice(1, -1).replace(/\\(["'\\])/g, "$1").trim();
+    }
+    return t;
+  };
+  const parseListVal = (raw: string): string[] => {
+    const t = raw.trim();
+    if (t.startsWith("[") && t.endsWith("]")) {
+      return t.slice(1, -1).split(",").map(unquote).filter(Boolean);
+    }
+    return t.split(",").map(unquote).filter(Boolean);
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.trim() || line.trim().startsWith("#")) continue;
+    const m = line.match(/^([A-Za-z_][A-Za-z0-9_-]*):\s*(.*)$/);
+    if (!m) continue;
+    const key = m[1].toLowerCase();
+    let val = m[2].trim();
+    let listItems: string[] | null = null;
+    if (!val) {
+      listItems = [];
+      while (i + 1 < lines.length && /^\s*-\s+/.test(lines[i + 1])) {
+        i++;
+        listItems.push(unquote(lines[i].replace(/^\s*-\s+/, "")));
+      }
+      if (!listItems.length) listItems = null;
+    }
+    const cleanVal = unquote(val);
+
+    switch (key) {
+      case "description":
+        meta.description = cleanVal;
+        break;
+      case "audience":
+      case "page-audience":
+        meta.audience = cleanVal;
+        break;
+      case "usage_context":
+      case "usagecontext":
+      case "page-usage-context":
+        meta.usageContext = cleanVal;
+        break;
+      case "status":
+      case "page-status":
+        meta.status = cleanVal;
+        break;
+      case "diataxis":
+      case "page-diataxis":
+        meta.diataxis = cleanVal;
+        break;
+      case "doc_type":
+      case "doctype":
+      case "page-doc-type":
+        meta.docType = cleanVal;
+        break;
+      case "keywords":
+      case "tags":
+      case "page-keywords":
+        meta.keywords = parseKeywords([...(meta.keywords || []), ...(listItems ?? parseListVal(val))]);
+        break;
+      case "categories":
+      case "category":
+      case "page-categories":
+        for (const c of listItems ?? parseListVal(val)) categories.add(c);
+        break;
+      case "orig_author":
+      case "origauthor":
+      case "page-orig-author":
+      case "author": {
+        const credit = parseAuthorCredit(cleanVal);
+        if (credit) meta.origAuthor = credit;
+        break;
+      }
+      case "last_author":
+      case "lastauthor":
+      case "page-last-author": {
+        const credit = parseAuthorCredit(cleanVal);
+        if (credit) meta.lastAuthor = credit;
+        break;
+      }
+      case "created":
+      case "orig_created_at":
+      case "page-created":
+        meta.origCreatedAt = cleanVal;
+        break;
+      case "last_edited":
+      case "page-last-edited":
+        meta.lastEditedAt = cleanVal;
+        break;
+      case "canonical_docs_url":
+      case "canonicaldocsurl":
+      case "page-canonical-docs-url":
+        meta.canonicalDocsUrl = cleanVal;
+        break;
+      default:
+        break;
+    }
+  }
+  return { metadata: normalizePageMetadata(meta), categories: Array.from(categories) };
+}
+
 function renderMarkdown(raw: string, ctx: RenderContext): RenderResult {
-  const source = (raw || "").replace(/\r\n/g, "\n");
+  let source = (raw || "").replace(/\r\n/g, "\n");
+  let metadata: PageContextMetadata = {};
+  const categories = new Set<string>();
+  const fmMatch = source.match(/^---\n([\s\S]*?)\n---(?:\n|$)/);
+  if (fmMatch) {
+    const fm = parseSimpleYamlFrontmatter(fmMatch[1]);
+    metadata = fm.metadata;
+    for (const c of fm.categories) categories.add(c);
+    source = source.slice(fmMatch[0].length);
+  }
   const lines = source.split("\n");
   const blocks: string[] = [];
   const toc: TocEntry[] = [];
   const sections: Array<{ index: number; level: number; heading: string; id: string }> = [];
   const links = new Set<string>();
-  const categories = new Set<string>();
   const antoraRefs: Array<{ coord: string; kind: "link" | "fragment"; section?: string }> = [];
   const seen = new Map<string, number>();
 
@@ -234,6 +355,7 @@ function renderMarkdown(raw: string, ctx: RenderContext): RenderResult {
     noToc: false,
     noEditSection: true,
     sections,
+    metadata,
   };
 }
 
@@ -241,6 +363,7 @@ function renderAsciiDoc(raw: string, ctx: RenderContext): RenderResult {
   const source = (raw || "").replace(/\r\n/g, "\n");
   const lines = source.split("\n");
   const attrs = new Map<string, string>();
+  const categories = new Set<string>();
   const blocks: string[] = [];
   const toc: TocEntry[] = [];
   const sections: Array<{ index: number; level: number; heading: string; id: string }> = [];
@@ -549,7 +672,12 @@ function renderAsciiDoc(raw: string, ctx: RenderContext): RenderResult {
     if (/^\*+\s+/.test(trimmed)) {
       const items: string[] = [];
       while (i < lines.length && /^\*+\s+/.test(lines[i].trim())) {
-        items.push(`<li>${inline(lines[i].trim().replace(/^\*+\s+/, ""))}</li>`);
+        const itemText = lines[i].trim().replace(/^\*+\s+/, "");
+        const catLine = itemText.match(/^Categories:\s*(.+)$/i);
+        if (catLine) {
+          for (const c of parseKeywords(catLine[1])) categories.add(c);
+        }
+        items.push(`<li>${inline(itemText)}</li>`);
         i++;
       }
       blocks.push(`<ul>${items.join("")}</ul>`);
@@ -584,13 +712,34 @@ function renderAsciiDoc(raw: string, ctx: RenderContext): RenderResult {
     }
   }
 
+  // Extract real categories from attributes (no bogus hardcoded "AsciiDoc" category)
+  const attrCats = attrs.get("page-categories") || attrs.get("page-category") || attrs.get("categories");
+  if (attrCats) {
+    for (const c of parseKeywords(attrCats)) categories.add(c);
+  }
+
+  const metadata = normalizePageMetadata({
+    description: attrs.get("description"),
+    audience: attrs.get("page-audience"),
+    usageContext: attrs.get("page-usage-context"),
+    status: attrs.get("page-status"),
+    diataxis: attrs.get("page-diataxis"),
+    docType: attrs.get("page-doc-type"),
+    keywords: parseKeywords(attrs.get("page-keywords") || attrs.get("page-tags") || attrs.get("keywords")),
+    origAuthor: parseAuthorCredit(attrs.get("page-orig-author")) ?? undefined,
+    lastAuthor: parseAuthorCredit(attrs.get("page-last-author")) ?? undefined,
+    origCreatedAt: attrs.get("page-created"),
+    lastEditedAt: attrs.get("page-last-edited"),
+    canonicalDocsUrl: attrs.get("page-canonical-docs-url") || attrs.get("page-source-url"),
+  });
+
   const html = `<div class="mw-asciidoc-badge-line"><span class="hybrid-badge hybrid-badge-docs">AsciiDoc</span> Rendered natively inside the hybrid wiki</div>\n${blocks.join("\n")}`;
   return {
     html,
     plainText: html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
     toc,
     links: Array.from(links),
-    categories: ["AsciiDoc"],
+    categories: Array.from(categories),
     templates: [],
     antoraRefs,
     redirectTarget: null,
@@ -598,5 +747,6 @@ function renderAsciiDoc(raw: string, ctx: RenderContext): RenderResult {
     noToc: false,
     noEditSection: true,
     sections,
+    metadata,
   };
 }

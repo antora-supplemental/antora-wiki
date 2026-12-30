@@ -42,6 +42,10 @@ USAGE:
 COMMANDS:
   get <title> [--raw]                     Fetch a wiki page
   edit <title> --file <p>|--stdin         Create or update a page
+       [--format wikitext|centrmark|markdown|asciidoc|plain]
+       [--harness H] [--model M] [--audience A] [--usage-context U]
+       [--status S] [--diataxis D] [--doc-type T] [--keywords a,b]
+       [--description TXT] [--canonical-docs-url URL]
   move <from> <to> [--no-redirect]        Move a page
   delete <title> [--summary S]            Soft-delete a page (admin)
   history <title> [--limit N]             Show revision history
@@ -94,12 +98,26 @@ export async function main(argv: string[]): Promise<number> {
           : flags.stdin
             ? await readStdin()
             : String(flags.content || "");
+        const metadata: Record<string, string | string[]> = {};
+        if (typeof flags.description === "string") metadata.description = flags.description;
+        if (typeof flags.audience === "string") metadata.audience = flags.audience;
+        if (typeof flags["usage-context"] === "string") metadata.usageContext = flags["usage-context"];
+        if (typeof flags.status === "string") metadata.status = flags.status;
+        if (typeof flags.diataxis === "string") metadata.diataxis = flags.diataxis;
+        if (typeof flags["doc-type"] === "string") metadata.docType = flags["doc-type"];
+        if (typeof flags.keywords === "string") {
+          metadata.keywords = flags.keywords.split(",").map((s) => s.trim()).filter(Boolean);
+        }
+        if (typeof flags["canonical-docs-url"] === "string") metadata.canonicalDocsUrl = flags["canonical-docs-url"];
         const res = await client.putPage(title, {
           content,
-          contentModel: flags.model ? String(flags.model) : undefined,
+          contentModel: flags.format ? String(flags.format) : flags["content-model"] ? String(flags["content-model"]) : flags.model && ["wikitext", "centrmark", "markdown", "asciidoc", "plain", "json", "css", "javascript"].includes(String(flags.model)) ? String(flags.model) : undefined,
           summary: flags.summary ? String(flags.summary) : "Updated via antora-wiki CLI",
           section: flags.section ? Number(flags.section) : undefined,
           isMinor: Boolean(flags.minor),
+          harness: typeof flags.harness === "string" ? flags.harness : undefined,
+          model: typeof flags.model === "string" && !["wikitext", "centrmark", "markdown", "asciidoc", "plain", "json", "css", "javascript"].includes(flags.model) ? flags.model : undefined,
+          metadata: Object.keys(metadata).length ? (metadata as any) : undefined,
         });
         emit(res, `Saved ${res.title} as rev #${res.revId} (${res.sizeDelta >= 0 ? "+" : ""}${res.sizeDelta} bytes)`);
         return 0;

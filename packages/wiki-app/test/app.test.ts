@@ -17,6 +17,10 @@ const appRoot = existsSync(join(here, "../migrations")) ? resolve(here, "..") : 
 async function makeTestApp() {
   const { adapter } = createNodeSqliteAdapter(":memory:");
   await adapter.execSchema(readFileSync(join(appRoot, "migrations/0001_initial.sql"), "utf8"));
+  await adapter.execSchema(readFileSync(join(appRoot, "migrations/0002_multi_tenant.sql"), "utf8"));
+  await adapter.execSchema(readFileSync(join(appRoot, "migrations/0003_graph_provenance_federation.sql"), "utf8"));
+  await adapter.execSchema(readFileSync(join(appRoot, "migrations/0004_stewardship_and_oidc.sql"), "utf8"));
+  await adapter.execSchema(readFileSync(join(appRoot, "migrations/0005_page_context_metadata.sql"), "utf8"));
   const repo = new WikiRepository(adapter);
   await seedWikiDatabase(repo);
   const env: WikiEnv = {
@@ -183,4 +187,89 @@ test("password reset revokes old sessions and backup scheduling computes correct
   assert.equal(isScheduledBackupDue("daily", ""), true);
   assert.equal(isScheduledBackupDue("daily", new Date().toISOString()), false);
   assert.equal(isScheduledBackupDue("weekly", new Date(Date.now() - 8 * 86400_000).toISOString()), true);
+});
+
+test("page-context metadata round-trips via API, preserves origAuthor, indexes keywords in FTS5, and suppresses Main_Page lead", async () => {
+  const { req } = await makeTestApp();
+  const authHeaders = { "Content-Type": "application/json", Authorization: "Bearer test-agent-token" };
+
+  const put1 = await req("/api/v1/pages/Meta_Test_Page", {
+    method: "PUT",
+    headers: authHeaders,
+    body: JSON.stringify({
+      content: "::: warning [title=\"Heads up\"]\nUse structured metadata.\n:::",
+      contentModel: "centrmark",
+      summary: "Initial CentrMark page",
+      harness: "antigravity",
+      model: "gemini-3.5",
+      metadata: {
+        description: "Metadata parity smoke test",
+        audience: "Platform engineers",
+        usageContext: "When verifying wiki metadata",
+        status: "living",
+        diataxis: "reference",
+        docType: "spec",
+        keywords: ["metadata-parity", "centrmark-test"],
+        canonicalDocsUrl: "https://docs.test/meta/",
+        origAuthor: { name: "Ryan Johnson", harness: "antigravity", model: "gemini-3.5" },
+      },
+    }),
+  });
+  assert.equal(put1.status, 200);
+
+  // Second edit attempts to overwrite origAuthor -> must stay immutable
+  const put2 = await req("/api/v1/pages/Meta_Test_Page", {
+    method: "PUT",
+    headers: authHeaders,
+    body: JSON.stringify({
+      content: "::: warning [title=\"Heads up\"]\nUpdated body.\n:::",
+      contentModel: "centrmark",
+      harness: "cursor",
+      model: "claude-4.5",
+      metadata: {
+        origAuthor: { name: "Other Person" },
+      },
+    }),
+  });
+  assert.equal(put2.status, 200);
+
+  const got = (await (await req("/api/v1/pages/Meta_Test_Page")).json()) as any;
+  assert.equal(got.contentModel, "centrmark");
+  assert.equal(got.metadata.audience, "Platform engineers");
+  assert.equal(got.metadata.usageContext, "When verifying wiki metadata");
+  assert.equal(got.metadata.origAuthor.name, "Ryan Johnson");
+  assert.equal(got.metadata.origAuthor.harness, "antigravity");
+  assert.equal(got.latestAuthor.harness, "cursor");
+  assert.equal(got.latestAuthor.model, "claude-4.5");
+
+  // SSR HTML renders orientation lead, history-linked byline, keyword pills, Dublin Core meta, and JSON-LD
+  const html = await (await req("/wiki/Meta_Test_Page")).text();
+  assert.ok(html.includes("mw-page-context-lead"));
+  assert.ok(html.includes("Audience role"));
+  assert.ok(html.includes("Platform engineers"));
+  assert.ok(html.includes("harness cursor, agent claude-4.5"));
+  assert.ok(html.includes('?action=history'));
+  assert.ok(html.includes("mw-keyword-pill"));
+  assert.ok(html.includes('name="dcterms.audience"'));
+  assert.ok(html.includes('name="dcterms.creator"'));
+  assert.ok(html.includes('"@type":"Audience"'));
+  assert.ok(html.includes("cmk-admonition-warning"));
+
+  // Main_Page suppresses orientation lead
+  const mainHtml = await (await req("/wiki/Main_Page")).text();
+  assert.ok(!mainHtml.includes("mw-page-context-lead"));
+
+  // Keyword hits via FTS5 search
+  const search = (await (await req("/api/v1/search?q=metadata-parity")).json()) as any;
+  assert.ok(search.wiki.some((w: any) => w.slug === "Meta_Test_Page"));
+
+  // Editor shows mismatch warning when opening centrmark page on wikitext-default site
+  const editMismatchHtml = await (await req("/wiki/Meta_Test_Page?action=edit")).text();
+  assert.ok(editMismatchHtml.includes('id="mw-format-mismatch-warning"'));
+  assert.ok(!editMismatchHtml.includes('id="mw-format-mismatch-warning" class="mw-message-box mw-message-box-warning mw-format-mismatch-warning" role="alert" hidden'));
+  assert.ok(editMismatchHtml.includes('value="centrmark"'));
+
+  // Editor hides mismatch warning on a new page (adopts default wikitext)
+  const editNewHtml = await (await req("/wiki/Brand_New_Page?action=edit")).text();
+  assert.ok(editNewHtml.includes('id="mw-format-mismatch-warning" class="mw-message-box mw-message-box-warning mw-format-mismatch-warning" role="alert" hidden'));
 });

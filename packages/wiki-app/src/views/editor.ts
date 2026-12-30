@@ -1,9 +1,48 @@
-import { escapeHtml, parseTitle, slugToHref, type ContentModel } from "@antora-supplemental/wikitext-engine";
+import {
+  escapeHtml,
+  type ContentModel,
+  type PageContextMetadata,
+  parseTitle,
+  slugToHref,
+} from "@antora-supplemental/wikitext-engine";
+
+const MODEL_LABELS: Record<string, string> = {
+  wikitext: "MediaWiki Wikitext",
+  centrmark: "CentrMark (.cmk)",
+  asciidoc: "AsciiDoc (Antora)",
+  markdown: "Markdown (GFM + Wikilinks)",
+  json: "JSON / TemplateData",
+  css: "CSS / TemplateStyles",
+  plain: "Plain Text",
+};
+
+function buildMismatchWarningHtml(opts: {
+  selected: ContentModel;
+  siteDefault: ContentModel;
+  isNew: boolean;
+}): string {
+  if (opts.selected === opts.siteDefault) return "";
+  const defaultLabel = MODEL_LABELS[opts.siteDefault] || opts.siteDefault;
+  const selectedLabel = MODEL_LABELS[opts.selected] || opts.selected;
+  const reducedLine =
+    opts.selected !== "wikitext"
+      ? `<p><strong>Reduced capabilities:</strong> ${escapeHtml(selectedLabel)} pages do not support MediaWiki <code>{{Templates}}</code>, <code>{{#antora:...}}</code> fragment transclusions, infoboxes, or section-level editing. Page metadata in the <em>Page metadata</em> panel below works across all formats.</p>`
+      : "";
+  const switchBtn = opts.isNew
+    ? `<p style="margin-top:0.5rem;"><button type="button" class="mw-tool-btn" id="mw-switch-default-model">Switch to ${escapeHtml(defaultLabel)}</button></p>`
+    : "";
+  return `<div class="ambox-title">Format mismatch</div>
+    <p>This site's preferred format is <strong>${escapeHtml(defaultLabel)}</strong>, while this page is set to <strong>${escapeHtml(selectedLabel)}</strong>. Mixing markup formats across a site creates inconsistent authoring conventions (admins can change the default in <a href="/wiki/Special:Settings">Special:Settings</a>).</p>
+    ${reducedLine}
+    ${switchBtn}`;
+}
 
 export function renderEditorBody(opts: {
   title: string;
   initialContent: string;
   contentModel: ContentModel;
+  siteDefaultModel?: ContentModel;
+  metadata?: PageContextMetadata;
   baseRevId: number | null;
   section: number;
   canEdit: boolean;
@@ -14,6 +53,20 @@ export function renderEditorBody(opts: {
   const readHref = slugToHref(parsed.slug);
   const access = opts.editAccess ?? (opts.canEdit ? "direct" : "denied");
   const writable = access === "direct" || access === "pending";
+  const siteDefaultModel: ContentModel = opts.siteDefaultModel || "wikitext";
+  const showMismatch = opts.contentModel !== siteDefaultModel;
+  const meta = opts.metadata || {};
+
+  const setMetaCount = [
+    meta.description,
+    meta.audience,
+    meta.usageContext,
+    meta.status,
+    meta.diataxis,
+    meta.docType,
+    meta.keywords?.length ? "1" : "",
+    meta.canonicalDocsUrl,
+  ].filter(Boolean).length;
 
   const authNotice =
     access === "denied"
@@ -24,12 +77,19 @@ export function renderEditorBody(opts: {
 
   const models: Array<{ id: ContentModel; label: string }> = [
     { id: "wikitext", label: "MediaWiki Wikitext" },
+    { id: "centrmark", label: "CentrMark (.cmk)" },
     { id: "markdown", label: "Markdown (GFM + Wikilinks)" },
     { id: "asciidoc", label: "AsciiDoc (Antora)" },
     { id: "json", label: "JSON / TemplateData" },
     { id: "css", label: "CSS / TemplateStyles" },
     { id: "plain", label: "Plain Text" },
   ];
+
+  const mismatchHtml = buildMismatchWarningHtml({
+    selected: opts.contentModel,
+    siteDefault: siteDefaultModel,
+    isNew: opts.isNew,
+  });
 
   return `<article class="mw-body">
     <div class="vector-page-titlebar">
@@ -41,7 +101,7 @@ export function renderEditorBody(opts: {
 
     ${authNotice}
 
-    <form id="mw-edit-form" class="mw-editor-shell" data-slug="${escapeHtml(parsed.slug)}" data-title="${escapeHtml(parsed.fullTitle)}">
+    <form id="mw-edit-form" class="mw-editor-shell" data-slug="${escapeHtml(parsed.slug)}" data-title="${escapeHtml(parsed.fullTitle)}" data-site-default="${escapeHtml(siteDefaultModel)}" data-is-new="${opts.isNew ? "1" : "0"}">
       <input type="hidden" id="mw-base-rev" value="${opts.baseRevId ?? ""}" />
       <input type="hidden" id="mw-section-idx" value="${opts.section}" />
 
@@ -65,6 +125,8 @@ export function renderEditorBody(opts: {
         <button type="button" class="mw-tool-btn" id="mw-toggle-split">Split preview</button>
       </div>
 
+      <div id="mw-format-mismatch-warning" class="mw-message-box mw-message-box-warning mw-format-mismatch-warning" role="alert"${showMismatch ? "" : " hidden"}>${mismatchHtml}</div>
+
       <div id="mw-editor-panes" class="mw-editor-panes is-split">
         <textarea id="mw-editor-textarea" class="mw-editor-textarea" spellcheck="true" ${writable ? "" : "readonly"}>${escapeHtml(opts.initialContent)}</textarea>
         <div id="mw-editor-preview" class="mw-editor-preview mw-parser-output">
@@ -73,6 +135,57 @@ export function renderEditorBody(opts: {
       </div>
 
       <div id="mw-diff-output" style="margin-top:0.85rem;" hidden></div>
+
+      <details class="mw-editor-page-meta" id="mw-editor-page-meta">
+        <summary>Page metadata (Antora context &amp; attribution)${setMetaCount ? ` &mdash; ${setMetaCount} field${setMetaCount === 1 ? "" : "s"} set` : ""}</summary>
+        <div class="mw-editor-page-meta-grid">
+          <label class="is-full" style="display:grid;gap:0.2rem;font-size:0.8rem;">
+            <span>Description</span>
+            <input id="mw-meta-description" class="mw-input" type="text" value="${escapeHtml(meta.description || "")}" placeholder="Concise summary used for meta description and JSON-LD" ${writable ? "" : "disabled"} />
+          </label>
+          <label style="display:grid;gap:0.2rem;font-size:0.8rem;">
+            <span>Audience role</span>
+            <input id="mw-meta-audience" class="mw-input" type="text" value="${escapeHtml(meta.audience || "")}" placeholder="e.g. Developers integrating MCP or CLI tools" ${writable ? "" : "disabled"} />
+          </label>
+          <label style="display:grid;gap:0.2rem;font-size:0.8rem;">
+            <span>Usage context</span>
+            <input id="mw-meta-usage-context" class="mw-input" type="text" value="${escapeHtml(meta.usageContext || "")}" placeholder="e.g. When evaluating agent tool protocols" ${writable ? "" : "disabled"} />
+          </label>
+          <label style="display:grid;gap:0.2rem;font-size:0.8rem;">
+            <span>Status</span>
+            <input id="mw-meta-status" list="mw-meta-status-list" class="mw-input" type="text" value="${escapeHtml(meta.status || "")}" placeholder="living, draft, stable, deprecated…" ${writable ? "" : "disabled"} />
+            <datalist id="mw-meta-status-list">
+              <option value="living"></option>
+              <option value="draft"></option>
+              <option value="stable"></option>
+              <option value="deprecated"></option>
+              <option value="superseded"></option>
+            </datalist>
+          </label>
+          <label style="display:grid;gap:0.2rem;font-size:0.8rem;">
+            <span>Di&aacute;taxis</span>
+            <select id="mw-meta-diataxis" class="mw-select" ${writable ? "" : "disabled"}>
+              <option value=""${!meta.diataxis ? " selected" : ""}>Unspecified</option>
+              <option value="reference"${meta.diataxis === "reference" ? " selected" : ""}>reference</option>
+              <option value="explanation"${meta.diataxis === "explanation" ? " selected" : ""}>explanation</option>
+              <option value="how-to"${meta.diataxis === "how-to" ? " selected" : ""}>how-to</option>
+              <option value="tutorial"${meta.diataxis === "tutorial" ? " selected" : ""}>tutorial</option>
+            </select>
+          </label>
+          <label style="display:grid;gap:0.2rem;font-size:0.8rem;">
+            <span>Doc type</span>
+            <input id="mw-meta-doc-type" class="mw-input" type="text" value="${escapeHtml(meta.docType || "")}" placeholder="e.g. reference, comparison, guide" ${writable ? "" : "disabled"} />
+          </label>
+          <label style="display:grid;gap:0.2rem;font-size:0.8rem;">
+            <span>Keywords (comma-separated)</span>
+            <input id="mw-meta-keywords" class="mw-input" type="text" value="${escapeHtml((meta.keywords || []).join(", "))}" placeholder="e.g. mcp, cli, agents" ${writable ? "" : "disabled"} />
+          </label>
+          <label class="is-full" style="display:grid;gap:0.2rem;font-size:0.8rem;">
+            <span>Canonical Antora Docs URL</span>
+            <input id="mw-meta-canonical-docs-url" class="mw-input" type="url" value="${escapeHtml(meta.canonicalDocsUrl || "")}" placeholder="https://docs.example.org/component/page/" ${writable ? "" : "disabled"} />
+          </label>
+        </div>
+      </details>
 
       <div class="mw-editor-meta">
         <label style="flex:1 1 18rem;display:flex;flex-direction:column;gap:0.2rem;font-size:0.8rem;">
@@ -109,11 +222,52 @@ export function renderEditorBody(opts: {
     const prev = document.getElementById('mw-editor-preview');
     const panes = document.getElementById('mw-editor-panes');
     const modelSel = document.getElementById('mw-content-model');
+    const mismatchEl = document.getElementById('mw-format-mismatch-warning');
     const diffOut = document.getElementById('mw-diff-output');
     const statusEl = document.getElementById('mw-edit-status');
     const slug = form.dataset.slug;
     const title = form.dataset.title;
+    const siteDefault = form.dataset.siteDefault || 'wikitext';
+    const isNew = form.dataset.isNew === '1';
+    const MODEL_LABELS = ${JSON.stringify(MODEL_LABELS)};
     let timer = null;
+
+    function esc(s) {
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function updateMismatchWarning() {
+      const selected = modelSel.value;
+      if (selected === siteDefault) {
+        mismatchEl.hidden = true;
+        mismatchEl.innerHTML = '';
+        return;
+      }
+      const defLabel = MODEL_LABELS[siteDefault] || siteDefault;
+      const selLabel = MODEL_LABELS[selected] || selected;
+      const reduced = selected !== 'wikitext'
+        ? '<p><strong>Reduced capabilities:</strong> ' + esc(selLabel) + ' pages do not support MediaWiki <code>{{Templates}}</code>, <code>{{#antora:...}}</code> fragment transclusions, infoboxes, or section-level editing. Page metadata in the <em>Page metadata</em> panel below works across all formats.</p>'
+        : '';
+      const sw = isNew
+        ? '<p style="margin-top:0.5rem;"><button type="button" class="mw-tool-btn" id="mw-switch-default-model">Switch to ' + esc(defLabel) + '</button></p>'
+        : '';
+      mismatchEl.innerHTML = '<div class="ambox-title">Format mismatch</div>' +
+        '<p>This site\\u2019s preferred format is <strong>' + esc(defLabel) + '</strong>, while this page is set to <strong>' + esc(selLabel) + '</strong>. Mixing markup formats across a site creates inconsistent authoring conventions (admins can change the default in <a href="/wiki/Special:Settings">Special:Settings</a>).</p>' +
+        reduced + sw;
+      mismatchEl.hidden = false;
+      bindSwitchBtn();
+    }
+
+    function bindSwitchBtn() {
+      const btn = document.getElementById('mw-switch-default-model');
+      if (btn) {
+        btn.onclick = () => {
+          modelSel.value = siteDefault;
+          modelSel.dispatchEvent(new Event('change'));
+        };
+      }
+    }
+    bindSwitchBtn();
 
     function insertText(before, after, placeholder) {
       const s = ta.selectionStart, e = ta.selectionEnd;
@@ -145,7 +299,10 @@ export function renderEditorBody(opts: {
     }
 
     ta.addEventListener('input', schedulePreview);
-    modelSel.addEventListener('change', refreshPreview);
+    modelSel.addEventListener('change', () => {
+      updateMismatchWarning();
+      refreshPreview();
+    });
     refreshPreview();
 
     document.getElementById('mw-toggle-split').addEventListener('click', () => {
@@ -251,6 +408,17 @@ export function renderEditorBody(opts: {
       statusEl.textContent = 'Saving…';
       const saveBtn = document.getElementById('mw-save-btn');
       saveBtn.disabled = true;
+      const kwRaw = document.getElementById('mw-meta-keywords').value || '';
+      const metadata = {
+        description: document.getElementById('mw-meta-description').value || '',
+        audience: document.getElementById('mw-meta-audience').value || '',
+        usageContext: document.getElementById('mw-meta-usage-context').value || '',
+        status: document.getElementById('mw-meta-status').value || '',
+        diataxis: document.getElementById('mw-meta-diataxis').value || '',
+        docType: document.getElementById('mw-meta-doc-type').value || '',
+        keywords: kwRaw.split(',').map((s) => s.trim()).filter(Boolean),
+        canonicalDocsUrl: document.getElementById('mw-meta-canonical-docs-url').value || '',
+      };
       try {
         const res = await fetch('/api/v1/pages/' + encodeURIComponent(slug), {
           method: 'PUT',
@@ -259,6 +427,7 @@ export function renderEditorBody(opts: {
             title,
             content: ta.value,
             contentModel: modelSel.value,
+            metadata,
             summary: document.getElementById('mw-edit-summary').value,
             isMinor: document.getElementById('mw-minor-edit').checked,
             baseRevId: document.getElementById('mw-base-rev').value ? Number(document.getElementById('mw-base-rev').value) : null,

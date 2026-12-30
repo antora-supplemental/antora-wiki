@@ -4,6 +4,8 @@ import {
   computeDiff,
   evalExpr,
   extractSection,
+  formatAuthorCredit,
+  parseAuthorCredit,
   parseTitle,
   parseWikitext,
   renderContent,
@@ -146,4 +148,163 @@ test("computeDiff detects changed lines with inline word highlights", () => {
   assert.ok(rows[0].leftHtml.includes("<del"));
   assert.ok(rows[0].rightHtml.includes("<ins"));
   assert.equal(rows[1].type, "context");
+});
+
+test("parseAuthorCredit and formatAuthorCredit follow page-context 0.8 rules", () => {
+  const structured = parseAuthorCredit("name=Ryan Johnson; harness=antigravity; model=gemini-3.5");
+  assert.deepEqual(
+    { name: structured?.name, harness: structured?.harness, model: structured?.model },
+    { name: "Ryan Johnson", harness: "antigravity", model: "gemini-3.5" }
+  );
+  assert.equal(formatAuthorCredit(structured), "Ryan Johnson, harness antigravity, agent gemini-3.5");
+
+  const legacy = parseAuthorCredit("Claude on behalf of Ryan Johnson");
+  assert.equal(legacy?.name, "Ryan Johnson");
+  assert.equal(legacy?.harness, undefined);
+  assert.equal(legacy?.model, undefined);
+  assert.equal(formatAuthorCredit(legacy), "Ryan Johnson via Claude");
+
+  const plain = parseAuthorCredit("Ryan Johnson");
+  assert.equal(formatAuthorCredit(plain), "Ryan Johnson");
+});
+
+test("renderContent extracts metadata from AsciiDoc, Markdown, and Wikitext without bogus AsciiDoc category", () => {
+  const adoc = renderContent(
+    `:description: Agent protocol guide
+:page-audience: Developers integrating tools
+:page-usage-context: Evaluating MCP vs CLI
+:page-status: living
+:page-diataxis: reference
+:page-doc-type: comparison
+:page-keywords: mcp, cli, agents
+:page-orig-author: name=Ryan Johnson; harness=antigravity; model=gemini-3.5
+:page-last-author: name=Ryan Johnson; harness=cursor; model=claude-4.5
+:page-created: 2026-12-01
+
+= Protocols
+
+* Categories: \`Tooling\`, \`Reference\``,
+    "asciidoc",
+    { title: "Protocols" }
+  );
+  assert.equal(adoc.metadata?.description, "Agent protocol guide");
+  assert.equal(adoc.metadata?.audience, "Developers integrating tools");
+  assert.equal(adoc.metadata?.usageContext, "Evaluating MCP vs CLI");
+  assert.equal(adoc.metadata?.status, "living");
+  assert.equal(adoc.metadata?.diataxis, "reference");
+  assert.equal(adoc.metadata?.docType, "comparison");
+  assert.deepEqual(adoc.metadata?.keywords, ["mcp", "cli", "agents"]);
+  assert.equal(adoc.metadata?.origAuthor?.harness, "antigravity");
+  assert.equal(adoc.metadata?.lastAuthor?.model, "claude-4.5");
+  assert.deepEqual(adoc.categories, ["Tooling", "Reference"]);
+  assert.ok(!adoc.categories.includes("AsciiDoc"));
+
+  const md = renderContent(
+    `---
+description: Markdown frontmatter test
+audience: Maintainers
+keywords: [wiki, markdown]
+categories: [Guides]
+---
+# Heading
+
+Body paragraph.`,
+    "markdown",
+    { title: "MD Meta" }
+  );
+  assert.equal(md.metadata?.description, "Markdown frontmatter test");
+  assert.equal(md.metadata?.audience, "Maintainers");
+  assert.deepEqual(md.metadata?.keywords, ["wiki", "markdown"]);
+  assert.deepEqual(md.categories, ["Guides"]);
+  assert.ok(!md.html.includes("description: Markdown frontmatter test"));
+
+  const wt = renderContent(
+    `{{Page_meta|description=Wikitext meta|audience=Stewards|keywords=alpha, beta}}
+== Section ==
+Hello`,
+    "wikitext",
+    { title: "WT Meta" }
+  );
+  assert.equal(wt.metadata?.description, "Wikitext meta");
+  assert.equal(wt.metadata?.audience, "Stewards");
+  assert.deepEqual(wt.metadata?.keywords, ["alpha", "beta"]);
+  assert.ok(!wt.html.includes("Page_meta"));
+});
+
+test("renderContent renders CentrMark (.cmk) SDL frontmatter, directives, blockquotes, and semantic links", () => {
+  const cmk = `---
+description "CentrMark spec note"
+audience "Wiki authors"
+usage_context "Evaluating .cmk markup"
+status "living"
+keywords "centrmark", "cmk", "directives"
+categories "Markup", "Specs"
+author {
+  name "Ryan Johnson"
+  harness "antigravity"
+  model "gemini-3.5"
+}
+---
+::: set project="GraphWiki"
+
+:: toc
+
+# Overview
+
+## Details
+
+Welcome to \${project} with @badge[color="green"](Beta) and @mention[user="ryan"].
+
+See [[Target_Page | Target Link]] and [[https://example.org | Example]].
+
+((
+Outer quote
+((
+Nested quote
+))
+))
+
+::: warning [title="Watch out"]
+Use matching colon fences.
+:::
+
+:::: tabs [sync="os"]
+::: tab [label="Windows"]
+\`\`\`powershell
+echo hi
+\`\`\`
+:::
+::::
+
+::: checklist [type="progress"]
+[x] SDL frontmatter
+[/] WASM parser
+[-] Blocked item
+:::
+
+::: lang kdl
+node "value"
+:::`;
+
+  const res = renderContent(cmk, "centrmark", {
+    title: "CMK Demo",
+    pageExists: (s) => s === "Target_Page",
+  });
+  assert.equal(res.metadata?.description, "CentrMark spec note");
+  assert.equal(res.metadata?.audience, "Wiki authors");
+  assert.equal(res.metadata?.origAuthor?.harness, "antigravity");
+  assert.equal(res.metadata?.origAuthor?.model, "gemini-3.5");
+  assert.deepEqual(res.metadata?.keywords, ["centrmark", "cmk", "directives"]);
+  assert.deepEqual(res.categories, ["Markup", "Specs"]);
+  assert.ok(res.html.includes("GraphWiki"));
+  assert.ok(res.html.includes("cmk-badge"));
+  assert.ok(res.html.includes("cmk-mention"));
+  assert.ok(res.html.includes("cmk-semantic-link"));
+  assert.ok(res.html.includes("cmk-blockquote"));
+  assert.ok(res.html.includes("cmk-admonition-warning"));
+  assert.ok(res.html.includes("cmk-tabs"));
+  assert.ok(res.html.includes("cmk-check-done"));
+  assert.ok(res.html.includes("cmk-check-in-progress"));
+  assert.ok(res.html.includes("cmk-lang-island"));
+  assert.ok(res.html.includes("cmk-toc"));
 });

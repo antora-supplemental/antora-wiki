@@ -1,8 +1,13 @@
 import {
   type ContentModel,
+  normalizePageMetadata,
+  type PageContextMetadata,
+  parseAuthorCredit,
+  parseKeywords,
   parseTitle,
   renderContent,
   replaceSection,
+  serializeAuthorCredit,
   type TocEntry,
 } from "@antora-supplemental/wikitext-engine";
 import type { DbAdapter, DbStatement } from "./adapter.js";
@@ -28,6 +33,16 @@ export interface PageRow {
   view_count: number;
   updated_at: string;
   created_at: string;
+  description?: string;
+  audience?: string;
+  usage_context?: string;
+  status?: string;
+  diataxis?: string;
+  doc_type?: string;
+  keywords_json?: string;
+  orig_author_json?: string;
+  orig_created_at?: string;
+  canonical_docs_url?: string;
 }
 
 export interface RevisionRow {
@@ -45,6 +60,8 @@ export interface RevisionRow {
   size_delta: number;
   sha1: string;
   created_at: string;
+  agent_harness?: string;
+  agent_model?: string;
 }
 
 export interface AntoraManifestInput {
@@ -71,6 +88,7 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   site_name: "Antora Supplemental Wiki",
   docs_base_url: "https://docs.antora-supplemental.org",
   sticky_tables_default: "on",
+  default_content_model: "wikitext",
   edit_policy: "auth-required",
   backup_schedule: "daily",
   backup_repo: "",
@@ -103,8 +121,58 @@ export function sanitizeFtsQuery(raw: string): string {
   return terms.map((t) => `"${t.replace(/"/g, "")}"*`).join(" ");
 }
 
+export function extractPageMetadataFromRow(page: PageRow | null | undefined): PageContextMetadata {
+  if (!page) return {};
+  let keywords: string[] = [];
+  if (page.keywords_json) {
+    try {
+      const parsed = JSON.parse(page.keywords_json);
+      if (Array.isArray(parsed)) keywords = parseKeywords(parsed);
+    } catch {
+      keywords = parseKeywords(page.keywords_json);
+    }
+  }
+  return normalizePageMetadata({
+    description: page.description,
+    audience: page.audience,
+    usageContext: page.usage_context,
+    status: page.status,
+    diataxis: page.diataxis,
+    docType: page.doc_type,
+    keywords,
+    origAuthor: parseAuthorCredit(page.orig_author_json) ?? undefined,
+    origCreatedAt: page.orig_created_at,
+    canonicalDocsUrl: page.canonical_docs_url,
+  });
+}
+
 export class WikiRepository {
+  private pageContextColsSupported: boolean | null = null;
+  private pendingMetaColsSupported: boolean | null = null;
+
   constructor(private readonly db: DbAdapter) {}
+
+  private async hasPageContextColumns(): Promise<boolean> {
+    if (this.pageContextColsSupported !== null) return this.pageContextColsSupported;
+    try {
+      const cols = await this.db.query<{ name: string }>("PRAGMA table_info(pages)");
+      this.pageContextColsSupported = cols.some((c) => c.name === "audience");
+    } catch {
+      this.pageContextColsSupported = false;
+    }
+    return this.pageContextColsSupported;
+  }
+
+  private async hasPendingMetaColumns(): Promise<boolean> {
+    if (this.pendingMetaColsSupported !== null) return this.pendingMetaColsSupported;
+    try {
+      const cols = await this.db.query<{ name: string }>("PRAGMA table_info(pending_edits)");
+      this.pendingMetaColsSupported = cols.some((c) => c.name === "metadata_json");
+    } catch {
+      this.pendingMetaColsSupported = false;
+    }
+    return this.pendingMetaColsSupported;
+  }
 
   async getSettings(): Promise<Record<string, string>> {
     const rows = await this.db.query<{ key: string; value: string }>("SELECT key, value FROM wiki_settings");
@@ -312,6 +380,9 @@ export class WikiRepository {
     baseRevId?: number | null;
     section?: number;
     skipReRenderDependents?: boolean;
+    metadata?: PageContextMetadata;
+    agentHarness?: string;
+    agentModel?: string;
   }): Promise<{ page: PageRow; revision: RevisionRow; conflict?: boolean }> {
     const parsed = parseTitle(input.title);
     const existing = await this.getPageByTitle(parsed.fullTitle);
@@ -346,6 +417,56 @@ export class WikiRepository {
       authorName: input.authorName || "Anonymous",
     });
 
+    const hasMetaCols = await this.hasPageContextColumns();
+    const existingMeta = extractPageMetadataFromRow(existing?.page);
+    const markupMeta = rendered.metadata || {};
+    const inMeta = input.metadata;
+
+    const pickEditableStr = (explicitVal: string | undefined, markupVal: string | undefined, existingVal: string | undefined): string => {
+      if (explicitVal !== undefined) return explicitVal.trim();
+      if (markupVal !== undefined && markupVal.trim()) return markupVal.trim();
+      return (existingVal || "").trim();
+    };
+
+    const mergedDescription = pickEditableStr(inMeta?.description, markupMeta.description, existingMeta.description);
+    const mergedAudience = pickEditableStr(inMeta?.audience, markupMeta.audience, existingMeta.audience);
+    const mergedUsageContext = pickEditableStr(inMeta?.usageContext, markupMeta.usageContext, existingMeta.usageContext);
+    const mergedStatus = pickEditableStr(inMeta?.status, markupMeta.status, existingMeta.status);
+    const mergedDiataxis = pickEditableStr(inMeta?.diataxis, markupMeta.diataxis, existingMeta.diataxis);
+    const mergedDocType = pickEditableStr(inMeta?.docType, markupMeta.docType, existingMeta.docType);
+    const mergedCanonicalDocsUrl = pickEditableStr(
+      inMeta?.canonicalDocsUrl,
+      markupMeta.canonicalDocsUrl,
+      existingMeta.canonicalDocsUrl
+    );
+    const mergedKeywords =
+      inMeta?.keywords !== undefined
+        ? parseKeywords(inMeta.keywords)
+        : markupMeta.keywords && markupMeta.keywords.length > 0
+          ? parseKeywords(markupMeta.keywords)
+          : existingMeta.keywords || [];
+
+    const resolvedHarness = (input.agentHarness ?? markupMeta.lastAuthor?.harness ?? "").trim();
+    const resolvedModel = (input.agentModel ?? markupMeta.lastAuthor?.model ?? "").trim();
+
+    // Immutable original attribution: never overwrite once stored
+    const existingOrigAuthor = (existing?.page.orig_author_json || "").trim();
+    const origAuthorJson = existingOrigAuthor
+      ? existingOrigAuthor
+      : serializeAuthorCredit(
+          inMeta?.origAuthor ??
+            markupMeta.origAuthor ?? {
+              name: input.authorName || "Anonymous",
+              ...(resolvedHarness ? { harness: resolvedHarness } : {}),
+              ...(resolvedModel ? { model: resolvedModel } : {}),
+            }
+        );
+
+    const existingOrigCreated = (existing?.page.orig_created_at || "").trim();
+    const origCreatedAt = existingOrigCreated
+      ? existingOrigCreated
+      : (inMeta?.origCreatedAt || markupMeta.origCreatedAt || existing?.page.created_at || now).trim();
+
     let pageId: number;
     if (existing) {
       pageId = existing.page.id;
@@ -374,53 +495,115 @@ export class WikiRepository {
       pageId = ins.lastInsertRowid;
     }
 
-    const revIns = await this.db.execute(
-      `INSERT INTO revisions (page_id, parent_rev_id, content_model, raw_content, summary, author_name, author_id, source_kind, is_minor, size_bytes, size_delta, sha1, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        pageId,
-        existing?.page.latest_rev_id ?? null,
-        contentModel,
-        finalContent,
-        (input.summary || "").slice(0, 500),
-        input.authorName || "Anonymous",
-        input.authorId ?? null,
-        input.sourceKind || "human",
-        input.isMinor ? 1 : 0,
-        sizeBytes,
-        sizeDelta,
-        sha1,
-        now,
-      ]
-    );
+    const revIns = hasMetaCols
+      ? await this.db.execute(
+          `INSERT INTO revisions (page_id, parent_rev_id, content_model, raw_content, summary, author_name, author_id, source_kind, is_minor, size_bytes, size_delta, sha1, created_at, agent_harness, agent_model)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            pageId,
+            existing?.page.latest_rev_id ?? null,
+            contentModel,
+            finalContent,
+            (input.summary || "").slice(0, 500),
+            input.authorName || "Anonymous",
+            input.authorId ?? null,
+            input.sourceKind || "human",
+            input.isMinor ? 1 : 0,
+            sizeBytes,
+            sizeDelta,
+            sha1,
+            now,
+            resolvedHarness,
+            resolvedModel,
+          ]
+        )
+      : await this.db.execute(
+          `INSERT INTO revisions (page_id, parent_rev_id, content_model, raw_content, summary, author_name, author_id, source_kind, is_minor, size_bytes, size_delta, sha1, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            pageId,
+            existing?.page.latest_rev_id ?? null,
+            contentModel,
+            finalContent,
+            (input.summary || "").slice(0, 500),
+            input.authorName || "Anonymous",
+            input.authorId ?? null,
+            input.sourceKind || "human",
+            input.isMinor ? 1 : 0,
+            sizeBytes,
+            sizeDelta,
+            sha1,
+            now,
+          ]
+        );
     const revId = revIns.lastInsertRowid;
 
+    const ftsCats = [...rendered.categories, ...mergedKeywords].join(" ");
     const stmts: DbStatement[] = [
-      {
-        sql: `UPDATE pages SET
-                namespace = ?, title = ?, full_title = ?, content_model = ?,
-                is_redirect = ?, redirect_target = ?, latest_rev_id = ?,
-                rendered_html = ?, rendered_toc_json = ?, rendered_styles_json = ?,
-                plain_text = ?, categories_json = ?, antora_refs_json = ?, updated_at = ?
-              WHERE id = ?`,
-        params: [
-          parsed.namespace,
-          parsed.title,
-          parsed.fullTitle,
-          contentModel,
-          rendered.redirectTarget ? 1 : 0,
-          rendered.redirectTarget,
-          revId,
-          rendered.html,
-          JSON.stringify(rendered.toc),
-          JSON.stringify(rendered.styles),
-          rendered.plainText,
-          JSON.stringify(rendered.categories),
-          JSON.stringify(rendered.antoraRefs),
-          now,
-          pageId,
-        ],
-      },
+      hasMetaCols
+        ? {
+            sql: `UPDATE pages SET
+                    namespace = ?, title = ?, full_title = ?, content_model = ?,
+                    is_redirect = ?, redirect_target = ?, latest_rev_id = ?,
+                    rendered_html = ?, rendered_toc_json = ?, rendered_styles_json = ?,
+                    plain_text = ?, categories_json = ?, antora_refs_json = ?, updated_at = ?,
+                    description = ?, audience = ?, usage_context = ?, status = ?,
+                    diataxis = ?, doc_type = ?, keywords_json = ?,
+                    orig_author_json = ?, orig_created_at = ?, canonical_docs_url = ?
+                  WHERE id = ?`,
+            params: [
+              parsed.namespace,
+              parsed.title,
+              parsed.fullTitle,
+              contentModel,
+              rendered.redirectTarget ? 1 : 0,
+              rendered.redirectTarget,
+              revId,
+              rendered.html,
+              JSON.stringify(rendered.toc),
+              JSON.stringify(rendered.styles),
+              rendered.plainText,
+              JSON.stringify(rendered.categories),
+              JSON.stringify(rendered.antoraRefs),
+              now,
+              mergedDescription,
+              mergedAudience,
+              mergedUsageContext,
+              mergedStatus,
+              mergedDiataxis,
+              mergedDocType,
+              JSON.stringify(mergedKeywords),
+              origAuthorJson,
+              origCreatedAt,
+              mergedCanonicalDocsUrl,
+              pageId,
+            ],
+          }
+        : {
+            sql: `UPDATE pages SET
+                    namespace = ?, title = ?, full_title = ?, content_model = ?,
+                    is_redirect = ?, redirect_target = ?, latest_rev_id = ?,
+                    rendered_html = ?, rendered_toc_json = ?, rendered_styles_json = ?,
+                    plain_text = ?, categories_json = ?, antora_refs_json = ?, updated_at = ?
+                  WHERE id = ?`,
+            params: [
+              parsed.namespace,
+              parsed.title,
+              parsed.fullTitle,
+              contentModel,
+              rendered.redirectTarget ? 1 : 0,
+              rendered.redirectTarget,
+              revId,
+              rendered.html,
+              JSON.stringify(rendered.toc),
+              JSON.stringify(rendered.styles),
+              rendered.plainText,
+              JSON.stringify(rendered.categories),
+              JSON.stringify(rendered.antoraRefs),
+              now,
+              pageId,
+            ],
+          },
       { sql: "DELETE FROM pagelinks WHERE from_page_id = ?", params: [pageId] },
       { sql: "DELETE FROM categorylinks WHERE page_id = ?", params: [pageId] },
       { sql: "DELETE FROM templatelinks WHERE from_page_id = ?", params: [pageId] },
@@ -428,7 +611,7 @@ export class WikiRepository {
       { sql: "DELETE FROM pages_fts WHERE slug = ?", params: [parsed.slug] },
       {
         sql: "INSERT INTO pages_fts (slug, title, namespace, categories, body) VALUES (?, ?, ?, ?, ?)",
-        params: [parsed.slug, parsed.fullTitle, String(parsed.namespace), rendered.categories.join(" "), rendered.plainText],
+        params: [parsed.slug, parsed.fullTitle, String(parsed.namespace), ftsCats, rendered.plainText],
       },
     ];
 
@@ -994,25 +1177,49 @@ export class WikiRepository {
     authorName: string;
     authorId?: number | null;
     authorProvider?: string;
+    metadata?: PageContextMetadata;
+    agentHarness?: string;
+    agentModel?: string;
   }): Promise<PendingEditRow> {
     const parsed = parseTitle(input.title);
     const now = new Date().toISOString();
-    const res = await this.db.execute(
-      `INSERT INTO pending_edits (page_slug, full_title, content_model, proposed_content, base_rev_id, summary, author_name, author_id, author_provider, status, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
-      [
-        parsed.slug,
-        parsed.fullTitle,
-        input.contentModel || "wikitext",
-        input.content,
-        input.baseRevId ?? null,
-        (input.summary || "").slice(0, 500),
-        input.authorName || "Community",
-        input.authorId ?? null,
-        input.authorProvider || "local",
-        now,
-      ]
-    );
+    const hasMeta = await this.hasPendingMetaColumns();
+    const res = hasMeta
+      ? await this.db.execute(
+          `INSERT INTO pending_edits (page_slug, full_title, content_model, proposed_content, base_rev_id, summary, author_name, author_id, author_provider, status, created_at, agent_harness, agent_model, metadata_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)`,
+          [
+            parsed.slug,
+            parsed.fullTitle,
+            input.contentModel || "wikitext",
+            input.content,
+            input.baseRevId ?? null,
+            (input.summary || "").slice(0, 500),
+            input.authorName || "Community",
+            input.authorId ?? null,
+            input.authorProvider || "local",
+            now,
+            (input.agentHarness || "").trim(),
+            (input.agentModel || "").trim(),
+            JSON.stringify(normalizePageMetadata(input.metadata)),
+          ]
+        )
+      : await this.db.execute(
+          `INSERT INTO pending_edits (page_slug, full_title, content_model, proposed_content, base_rev_id, summary, author_name, author_id, author_provider, status, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
+          [
+            parsed.slug,
+            parsed.fullTitle,
+            input.contentModel || "wikitext",
+            input.content,
+            input.baseRevId ?? null,
+            (input.summary || "").slice(0, 500),
+            input.authorName || "Community",
+            input.authorId ?? null,
+            input.authorProvider || "local",
+            now,
+          ]
+        );
     const row = await this.getPendingEdit(res.lastInsertRowid);
     if (!row) throw new Error("Failed to read created pending edit");
     return row;
@@ -1043,6 +1250,17 @@ export class WikiRepository {
   async approvePendingEdit(id: number, reviewer: string, note = ""): Promise<{ pending: PendingEditRow; savedRevId: number } | null> {
     const pending = await this.getPendingEdit(id);
     if (!pending || pending.status !== "pending") return null;
+    let pendingMeta: PageContextMetadata | undefined;
+    if (pending.metadata_json && pending.metadata_json !== "{}") {
+      try {
+        const parsed = JSON.parse(pending.metadata_json) as PageContextMetadata;
+        if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
+          pendingMeta = parsed;
+        }
+      } catch {
+        pendingMeta = undefined;
+      }
+    }
     const saved = await this.savePage({
       title: pending.full_title,
       content: pending.proposed_content,
@@ -1051,6 +1269,9 @@ export class WikiRepository {
       authorName: pending.author_name,
       authorId: pending.author_id,
       sourceKind: "human",
+      metadata: pendingMeta,
+      agentHarness: pending.agent_harness || undefined,
+      agentModel: pending.agent_model || undefined,
     });
     const now = new Date().toISOString();
     await this.db.execute(
@@ -1089,4 +1310,7 @@ export interface PendingEditRow {
   review_note: string;
   reviewed_at: string | null;
   created_at: string;
+  agent_harness?: string;
+  agent_model?: string;
+  metadata_json?: string;
 }

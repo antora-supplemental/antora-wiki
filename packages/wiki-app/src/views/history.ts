@@ -1,4 +1,4 @@
-import { computeDiff, escapeHtml, renderDiffTable, slugToHref } from "@antora-supplemental/wikitext-engine";
+import { computeDiff, escapeHtml, formatAuthorCredit, renderDiffTable, slugToHref } from "@antora-supplemental/wikitext-engine";
 import type { PageRow, RevisionRow } from "../db/repository.js";
 
 function fmtDelta(delta: number): string {
@@ -19,12 +19,18 @@ export function renderHistoryBody(page: PageRow, revisions: RevisionRow[]): stri
         r.source_kind === "agent" || r.source_kind === "cli" || r.source_kind === "api"
           ? `<span class="hybrid-badge hybrid-badge-docs">${escapeHtml(r.source_kind)}</span>`
           : "";
+      const harnessBadge = r.agent_harness
+        ? `<span class="hybrid-badge">harness ${escapeHtml(r.agent_harness)}</span>`
+        : "";
+      const modelBadge = r.agent_model
+        ? `<span class="hybrid-badge">agent ${escapeHtml(r.agent_model)}</span>`
+        : "";
       return `<li>
         <input type="radio" name="oldid" value="${r.id}"${idx === 1 ? " checked" : ""} aria-label="Old revision ${r.id}" />
         <input type="radio" name="diff" value="${r.id}"${idx === 0 ? " checked" : ""} aria-label="New revision ${r.id}" />
         (${diffLink})
         <strong>${escapeHtml(r.created_at.slice(0, 16).replace("T", " "))} UTC</strong>
-        <span>&middot; <strong>${escapeHtml(r.author_name)}</strong> ${sourceBadge}</span>
+        <span>&middot; <strong>${escapeHtml(r.author_name)}</strong> ${sourceBadge} ${harnessBadge} ${modelBadge}</span>
         ${r.is_minor ? '<abbr title="Minor edit"><strong>m</strong></abbr>' : ""}
         ${fmtDelta(r.size_delta)}
         <em>${escapeHtml(r.summary || "(no summary)")}</em>
@@ -52,6 +58,14 @@ export function renderHistoryBody(page: PageRow, revisions: RevisionRow[]): stri
 export function renderDiffBody(page: PageRow, oldRev: RevisionRow | null, newRev: RevisionRow): string {
   const rows = computeDiff(oldRev?.raw_content || "", newRev.raw_content);
   const readHref = slugToHref(page.slug);
+  const fmtRevAuthor = (r: RevisionRow | null) =>
+    r
+      ? formatAuthorCredit({
+          name: r.author_name,
+          harness: r.agent_harness || undefined,
+          model: r.agent_model || undefined,
+        })
+      : "None";
   return `<article class="mw-body">
     <div class="vector-page-titlebar">
       <h1 class="firstHeading">${escapeHtml(page.full_title)}: Difference between revisions</h1>
@@ -61,8 +75,8 @@ export function renderDiffBody(page: PageRow, oldRev: RevisionRow | null, newRev
       </div>
     </div>
     <div class="mw-grid-cards">
-      <div class="mw-card"><strong>Revision #${oldRev?.id ?? 0}</strong><br><span style="font-size:0.82rem;color:var(--color-subtle);">${escapeHtml(oldRev?.author_name || "None")} &middot; ${escapeHtml(oldRev?.created_at?.slice(0, 16) || "")}</span><br><em>${escapeHtml(oldRev?.summary || "")}</em></div>
-      <div class="mw-card"><strong>Revision #${newRev.id}</strong><br><span style="font-size:0.82rem;color:var(--color-subtle);">${escapeHtml(newRev.author_name)} &middot; ${escapeHtml(newRev.created_at.slice(0, 16))}</span><br><em>${escapeHtml(newRev.summary || "")}</em></div>
+      <div class="mw-card"><strong>Revision #${oldRev?.id ?? 0}</strong><br><span style="font-size:0.82rem;color:var(--color-subtle);">${escapeHtml(fmtRevAuthor(oldRev))} &middot; ${escapeHtml(oldRev?.created_at?.slice(0, 16) || "")}</span><br><em>${escapeHtml(oldRev?.summary || "")}</em></div>
+      <div class="mw-card"><strong>Revision #${newRev.id}</strong><br><span style="font-size:0.82rem;color:var(--color-subtle);">${escapeHtml(fmtRevAuthor(newRev))} &middot; ${escapeHtml(newRev.created_at.slice(0, 16))}</span><br><em>${escapeHtml(newRev.summary || "")}</em></div>
     </div>
     ${renderDiffTable(rows)}
   </article>`;

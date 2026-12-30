@@ -196,6 +196,15 @@ export function renderSettingsPage(opts: {
           </select>
         </label>
       </div>
+      <label style="display:grid;gap:0.2rem;"><span>Preferred page format (content model)</span>
+        <select class="mw-select" name="default_content_model" ${canAdmin ? "" : "disabled"}>
+          <option value="wikitext"${(s.default_content_model || "wikitext") === "wikitext" ? " selected" : ""}>MediaWiki Wikitext (default — full templates, transclusions &amp; section editing)</option>
+          <option value="centrmark"${s.default_content_model === "centrmark" ? " selected" : ""}>CentrMark (.cmk)</option>
+          <option value="asciidoc"${s.default_content_model === "asciidoc" ? " selected" : ""}>AsciiDoc (Antora)</option>
+          <option value="markdown"${s.default_content_model === "markdown" ? " selected" : ""}>Markdown (GFM + Wikilinks)</option>
+        </select>
+        <span style="font-size:0.76rem;color:var(--color-subtle);">New pages default to this format. Opening or creating a page in a different format shows a mismatch warning in the editor.</span>
+      </label>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
         <label style="display:grid;gap:0.2rem;"><span>Automated Git backup schedule</span>
           <select class="mw-select" name="backup_schedule" ${canAdmin ? "" : "disabled"}>

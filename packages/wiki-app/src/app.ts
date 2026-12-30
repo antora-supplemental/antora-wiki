@@ -3,10 +3,14 @@ import {
   computeDiff,
   escapeHtml,
   extractSection,
+  formatAuthorCredit,
+  parseAuthorCredit,
+  parseKeywords,
   parseTitle,
   renderDiffTable,
   slugToHref,
   type ContentModel,
+  type PageContextMetadata,
 } from "@antora-supplemental/wikitext-engine";
 import {
   buildSessionCookie,
@@ -25,7 +29,7 @@ import {
 } from "./auth/auth.js";
 import { completeOidcCallback, startOidcLogin } from "./auth/oidc.js";
 import type { DbAdapter } from "./db/adapter.js";
-import { WikiRepository, type AntoraManifestInput } from "./db/repository.js";
+import { extractPageMetadataFromRow, WikiRepository, type AntoraManifestInput } from "./db/repository.js";
 import { seedWikiDatabase } from "./db/seed.js";
 import type { WikiEnv } from "./env.js";
 import { buildBackupSnapshot, runGitHubBackup } from "./services/git-backup.js";
@@ -91,6 +95,7 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
       description?: string;
       isContentPage?: boolean;
       breadcrumbs?: Array<{ name: string; url: string }>;
+      pageMeta?: import("./views/layout.js").PageMetaHead;
     }
   ) => {
     const db = getDb(c.env);
@@ -123,6 +128,7 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
       description: opts.description,
       isContentPage: opts.isContentPage,
       breadcrumbs: opts.breadcrumbs,
+      pageMeta: opts.pageMeta,
       bodyHtml: opts.bodyHtml,
     });
   };
@@ -325,11 +331,16 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
     if (!isAdmin(auth)) return c.text("Admin required", 403);
     const fd = await c.req.parseBody();
     const repo = new WikiRepository(db);
+    const rawDefaultModel = String(fd.default_content_model || "wikitext").trim().toLowerCase();
+    const safeDefaultModel = ["wikitext", "centrmark", "asciidoc", "markdown"].includes(rawDefaultModel)
+      ? rawDefaultModel
+      : "wikitext";
     await repo.updateSettings(
       {
         site_name: String(fd.site_name || "Antora Supplemental Wiki"),
         docs_base_url: String(fd.docs_base_url || "https://docs.antora-supplemental.org"),
         sticky_tables_default: String(fd.sticky_tables_default || "on"),
+        default_content_model: safeDefaultModel,
         edit_policy: String(fd.edit_policy || "auth-required"),
         backup_schedule: String(fd.backup_schedule || "daily"),
         backup_repo: String(fd.backup_repo || ""),
@@ -405,6 +416,7 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
     const repo = new WikiRepository(getDb(c.env));
     const found = await repo.getPageByTitle(decodeURIComponent(c.req.param("title")));
     if (!found) return c.json({ error: "Not found" }, 404);
+    const metadata = extractPageMetadataFromRow(found.page);
     return c.json({
       title: found.page.full_title,
       slug: found.page.slug,
@@ -417,6 +429,15 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
       html: found.page.rendered_html,
       categories: JSON.parse(found.page.categories_json || "[]"),
       toc: JSON.parse(found.page.rendered_toc_json || "[]"),
+      metadata,
+      latestAuthor: found.latestRevision
+        ? {
+            name: found.latestRevision.author_name,
+            harness: found.latestRevision.agent_harness || "",
+            model: found.latestRevision.agent_model || "",
+            sourceKind: found.latestRevision.source_kind,
+          }
+        : null,
       updatedAt: found.page.updated_at,
     });
   });
@@ -435,6 +456,9 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
       isMinor?: boolean;
       baseRevId?: number | null;
       section?: number;
+      metadata?: PageContextMetadata;
+      harness?: string;
+      model?: string;
     };
     const rawTitle = body.title || decodeURIComponent(c.req.param("title"));
     if (access === "pending") {
@@ -447,6 +471,9 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
         authorName: auth.username,
         authorId: auth.id,
         authorProvider: auth.provider || "oidc",
+        metadata: body.metadata,
+        agentHarness: body.harness,
+        agentModel: body.model,
       });
       return c.json(
         {
@@ -470,6 +497,9 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
       isMinor: Boolean(body.isMinor),
       baseRevId: body.baseRevId,
       section: body.section,
+      metadata: body.metadata,
+      agentHarness: body.harness,
+      agentModel: body.model,
     });
     if (saved.conflict) {
       return c.json({ error: "Edit conflict: page was modified since baseRevId", latestRevId: saved.page.latest_rev_id }, 409);
@@ -487,6 +517,7 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
       revId: saved.revision.id,
       sizeBytes: saved.revision.size_bytes,
       sizeDelta: saved.revision.size_delta,
+      metadata: extractPageMetadataFromRow(saved.page),
       updatedAt: saved.page.updated_at,
     });
   });
@@ -1778,10 +1809,22 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
           ? extractSection(found.latestRevision.raw_content, section)
           : found.latestRevision.raw_content
         : "";
+      const siteDefaultModel = (
+        ["wikitext", "centrmark", "asciidoc", "markdown"].includes(settings.default_content_model)
+          ? settings.default_content_model
+          : "wikitext"
+      ) as ContentModel;
+      const initialModel: ContentModel = found
+        ? found.page.content_model
+        : parsed.namespace === 10
+          ? "wikitext"
+          : siteDefaultModel;
       const bodyHtml = renderEditorBody({
         title: parsed.fullTitle,
         initialContent,
-        contentModel: found?.page.content_model ?? "wikitext",
+        contentModel: initialModel,
+        siteDefaultModel,
+        metadata: extractPageMetadataFromRow(found?.page),
         baseRevId: found?.page.latest_rev_id ?? null,
         section,
         canEdit: editable,
@@ -1845,6 +1888,22 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
       antoraDocsUrl: c.env.HYBRID_DOCS_URL || settings.docs_base_url,
     });
 
+    const origCredit = parseAuthorCredit(found.page.orig_author_json);
+    const lastCredit = found.latestRevision
+      ? {
+          name: found.latestRevision.author_name,
+          harness: found.latestRevision.agent_harness || undefined,
+          model: found.latestRevision.agent_model || undefined,
+        }
+      : null;
+    const kwList = (() => {
+      try {
+        return parseKeywords(JSON.parse(found.page.keywords_json || "[]"));
+      } catch {
+        return [];
+      }
+    })();
+
     return c.html(
       await buildPageLayout(c, repo, {
         title: found.page.full_title,
@@ -1852,8 +1911,23 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
         currentSlug: found.page.slug,
         toc,
         pageStyles: styles,
-        description: found.page.plain_text.slice(0, 155),
+        description: found.page.description || found.page.plain_text.slice(0, 155),
         isContentPage: true,
+        pageMeta: {
+          audience: found.page.audience || undefined,
+          usageContext: found.page.usage_context || undefined,
+          status: found.page.status || undefined,
+          diataxis: found.page.diataxis || undefined,
+          docType: found.page.doc_type || undefined,
+          keywords: kwList,
+          origAuthor: formatAuthorCredit(origCredit) || undefined,
+          origAuthorName: origCredit?.name || undefined,
+          lastAuthor: formatAuthorCredit(lastCredit) || undefined,
+          lastAuthorName: lastCredit?.name || undefined,
+          createdAt: found.page.orig_created_at || found.page.created_at || undefined,
+          modifiedAt: found.page.updated_at || undefined,
+          canonicalDocsUrl: found.page.canonical_docs_url || undefined,
+        },
         breadcrumbs: [
           { name: "Home", url: "/wiki/Main_Page" },
           { name: found.page.full_title, url: slugToHref(found.page.slug) },

@@ -7,6 +7,22 @@ export interface TreeItem {
   namespace: number;
 }
 
+export interface PageMetaHead {
+  audience?: string;
+  usageContext?: string;
+  status?: string;
+  diataxis?: string;
+  docType?: string;
+  keywords?: string[];
+  origAuthor?: string;
+  origAuthorName?: string;
+  lastAuthor?: string;
+  lastAuthorName?: string;
+  createdAt?: string;
+  modifiedAt?: string;
+  canonicalDocsUrl?: string;
+}
+
 export interface LayoutOptions {
   title: string;
   siteName: string;
@@ -32,6 +48,7 @@ export interface LayoutOptions {
   extraHead?: string;
   extraScripts?: string;
   isContentPage?: boolean;
+  pageMeta?: PageMetaHead;
 }
 
 const NS_LABELS: Record<number, string> = {
@@ -94,13 +111,25 @@ export function renderLayout(opts: LayoutOptions): string {
     },
   ];
   if (opts.isContentPage) {
-    schemaGraph.push({
+    const pm = opts.pageMeta || {};
+    const articleNode: Record<string, unknown> = {
       "@type": opts.schemaType || "TechArticle",
       headline: opts.title,
       url: canonicalUrl,
       description: opts.description || `${opts.title} on ${opts.siteName}`,
       isPartOf: { "@type": "WebSite", name: opts.siteName, url: opts.publicUrl },
-    });
+    };
+    if (pm.origAuthorName || pm.origAuthor) {
+      articleNode.author = { "@type": "Person", name: pm.origAuthorName || pm.origAuthor };
+    }
+    if (pm.lastAuthorName || pm.lastAuthor) {
+      articleNode.contributor = { "@type": "Person", name: pm.lastAuthorName || pm.lastAuthor };
+    }
+    if (pm.createdAt) articleNode.dateCreated = pm.createdAt;
+    if (pm.modifiedAt) articleNode.dateModified = pm.modifiedAt;
+    if (pm.keywords && pm.keywords.length) articleNode.keywords = pm.keywords.join(", ");
+    if (pm.audience) articleNode.audience = { "@type": "Audience", audienceType: pm.audience };
+    schemaGraph.push(articleNode);
   }
   if (opts.breadcrumbs && opts.breadcrumbs.length) {
     schemaGraph.push({
@@ -157,6 +186,15 @@ export function renderLayout(opts: LayoutOptions): string {
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${escapeHtml(fullTitle)}</title>
   <meta name="description" content="${escapeHtml(opts.description || `${opts.title} — Hybrid Antora 3 + MediaWiki living reference wiki.`)}" />
+  ${opts.pageMeta?.origAuthor || opts.pageMeta?.lastAuthor ? `<meta name="author" content="${escapeHtml(opts.pageMeta.origAuthor || opts.pageMeta.lastAuthor || "")}" />` : ""}
+  ${opts.pageMeta?.keywords?.length ? `<meta name="keywords" content="${escapeHtml(opts.pageMeta.keywords.join(", "))}" />` : ""}
+  ${opts.pageMeta?.audience ? `<meta name="dcterms.audience" content="${escapeHtml(opts.pageMeta.audience)}" />` : ""}
+  ${opts.pageMeta?.origAuthor ? `<meta name="dcterms.creator" content="${escapeHtml(opts.pageMeta.origAuthor)}" />` : ""}
+  ${opts.pageMeta?.lastAuthor ? `<meta name="dcterms.contributor" content="${escapeHtml(opts.pageMeta.lastAuthor)}" />` : ""}
+  ${opts.pageMeta?.createdAt ? `<meta name="dcterms.created" content="${escapeHtml(opts.pageMeta.createdAt)}" />` : ""}
+  ${opts.pageMeta?.modifiedAt ? `<meta name="dcterms.modified" content="${escapeHtml(opts.pageMeta.modifiedAt)}" />` : ""}
+  ${opts.pageMeta?.diataxis || opts.pageMeta?.docType ? `<meta name="dcterms.type" content="${escapeHtml(opts.pageMeta.diataxis || opts.pageMeta.docType || "")}" />` : ""}
+  ${opts.pageMeta?.canonicalDocsUrl ? `<meta name="dcterms.source" content="${escapeHtml(opts.pageMeta.canonicalDocsUrl)}" />` : ""}
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
   <script>
     (function () {
