@@ -12,6 +12,8 @@
 !pnpm-lock.yaml
 !tsconfig.base.json
 !.env.example
+!.github/
+!.github/**
 !docs/
 !docs/**
 !preview.png
