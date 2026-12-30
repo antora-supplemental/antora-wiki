@@ -11,6 +11,7 @@ Names only. Never store real secret values in Git, documentation, or `.env.examp
 | `HYBRID_DOCS_URL` | Runtime | No | Linked Antora 3 docs site URL shown in the shared Hybrid switcher.
 | `WIKI_CATALOG_URL` | Runtime | No | Read-only shared catalog snapshot URL (default `https://registry.antora-supplemental.org/api/catalog/v1/snapshot?target=wiki`).
 | `WIKI_THEME_PRESET` | Runtime | No | Built-in visual palette preset (`antora-supplemental` botanical leaf green or `devcentr` slate & teal).
+| `WIKI_DEFAULT_UI_SKIN` | Runtime | No | Default wiki interface skin (`modern` or `classic` Vector 2022; defaults to `modern`). Visitors can toggle anytime via the top-bar switcher or `?ui=modern|classic`.
 | `WIKI_ORG_KEY` | Runtime | No | Org identifier controlling partner-org footer links (`antora-supplemental` or `devcentr`).
 | `WIKI_ORG_NAME` | Runtime | No | Organization name emitted in Schema.org JSON-LD.
 | `WIKI_ORG_URL` | Runtime | No | Organization canonical URL emitted in Schema.org JSON-LD.

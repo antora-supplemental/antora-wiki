@@ -140,6 +140,7 @@ export function renderSettingsPage(opts: {
   hasGitHubToken: boolean;
   hasS3Creds: boolean;
   themePreset?: string;
+  defaultUiSkin?: "modern" | "classic";
   envBackupRepo?: string;
   pendingCount?: number;
   flash?: string;
@@ -181,21 +182,27 @@ export function renderSettingsPage(opts: {
       <label style="display:grid;gap:0.2rem;"><span>Site name</span><input class="mw-input" name="site_name" value="${escapeHtml(s.site_name)}" ${canAdmin ? "" : "disabled"} /></label>
       <label style="display:grid;gap:0.2rem;"><span>Linked Antora 3 Docs URL</span><input class="mw-input" name="docs_base_url" value="${escapeHtml(s.docs_base_url)}" ${canAdmin ? "" : "disabled"} /></label>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+        <label style="display:grid;gap:0.2rem;"><span>Default interface theme</span>
+          <select class="mw-select" name="default_ui_skin" ${canAdmin ? "" : "disabled"}>
+            <option value="modern"${(opts.defaultUiSkin || s.default_ui_skin || "modern") !== "classic" ? " selected" : ""}>Modern (clean Fluent layout — default)</option>
+            <option value="classic"${(opts.defaultUiSkin || s.default_ui_skin || "modern") === "classic" ? " selected" : ""}>Classic (MediaWiki Vector 2022)</option>
+          </select>
+        </label>
         <label style="display:grid;gap:0.2rem;"><span>Sticky table headers default</span>
           <select class="mw-select" name="sticky_tables_default" ${canAdmin ? "" : "disabled"}>
             <option value="on"${s.sticky_tables_default !== "off" ? " selected" : ""}>Enabled (default)</option>
             <option value="off"${s.sticky_tables_default === "off" ? " selected" : ""}>Opt-in per table</option>
           </select>
         </label>
-        <label style="display:grid;gap:0.2rem;"><span>Edit policy</span>
-          <select class="mw-select" name="edit_policy" ${canAdmin ? "" : "disabled"}>
-            <option value="members-only"${effectivePolicy === "members-only" ? " selected" : ""}>Members only (org members, local accounts &amp; API tokens)</option>
-            <option value="moderated-community"${effectivePolicy === "moderated-community" ? " selected" : ""}>Moderated community (org stewards live; public OIDC/GitHub edits reviewed)</option>
-            <option value="github-authenticated"${effectivePolicy === "github-authenticated" ? " selected" : ""}>Any signed-in user (local or OIDC/GitHub)</option>
-            <option value="open"${effectivePolicy === "open" ? " selected" : ""}>Open wiki (anyone, including anonymous visitors)</option>
-          </select>
-        </label>
       </div>
+      <label style="display:grid;gap:0.2rem;"><span>Edit policy</span>
+        <select class="mw-select" name="edit_policy" ${canAdmin ? "" : "disabled"}>
+          <option value="members-only"${effectivePolicy === "members-only" ? " selected" : ""}>Members only (org members, local accounts &amp; API tokens)</option>
+          <option value="moderated-community"${effectivePolicy === "moderated-community" ? " selected" : ""}>Moderated community (org stewards live; public OIDC/GitHub edits reviewed)</option>
+          <option value="github-authenticated"${effectivePolicy === "github-authenticated" ? " selected" : ""}>Any signed-in user (local or OIDC/GitHub)</option>
+          <option value="open"${effectivePolicy === "open" ? " selected" : ""}>Open wiki (anyone, including anonymous visitors)</option>
+        </select>
+      </label>
       <label style="display:grid;gap:0.2rem;"><span>Preferred page format (content model)</span>
         <select class="mw-select" name="default_content_model" ${canAdmin ? "" : "disabled"}>
           <option value="wikitext"${(s.default_content_model || "wikitext") === "wikitext" ? " selected" : ""}>MediaWiki Wikitext (default — full templates, transclusions &amp; section editing)</option>
@@ -221,6 +228,7 @@ export function renderSettingsPage(opts: {
       </div>
       <p style="margin:0;font-size:0.82rem;color:var(--color-subtle);">
         Theme preset: <strong>${escapeHtml(opts.themePreset || "devcentr")}</strong> &middot;
+        Default UI skin: <strong>${escapeHtml(opts.defaultUiSkin || s.default_ui_skin || "modern")}</strong> &middot;
         Pending review queue: <a href="/wiki/Special:PendingChanges"><strong>${opts.pendingCount ?? 0} pending</strong></a> &middot;
         <code>GITHUB_BACKUP_TOKEN</code> secret: <strong>${opts.hasGitHubToken ? "Configured" : "Not set"}</strong> &middot;
         Backblaze B2 / S3 creds: <strong>${opts.hasS3Creds ? "Configured" : "Using built-in D1 media store"}</strong> &middot;

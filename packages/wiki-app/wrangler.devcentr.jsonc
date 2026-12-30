@@ -29,6 +29,7 @@
     "WIKI_PUBLIC_URL": "https://wiki.devcentr.org",
     "HYBRID_DOCS_URL": "https://docs.devcentr.org",
     "WIKI_THEME_PRESET": "devcentr",
+    "WIKI_DEFAULT_UI_SKIN": "modern",
     "WIKI_ORG_KEY": "devcentr",
     "WIKI_ORG_NAME": "DevCentr",
     "WIKI_ORG_URL": "https://devcentr.org",

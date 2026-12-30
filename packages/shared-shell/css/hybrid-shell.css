@@ -209,6 +209,178 @@ html.skin-theme-clientpref-night .hybrid-brand-mark {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
+/* Segmented [Modern | Classic] wiki interface switcher (works in both skins) */
+.wiki-ui-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--hybrid-canvas);
+  border: 1px solid var(--hybrid-border);
+  flex-shrink: 0;
+  view-transition-name: wiki-ui-switcher;
+}
+
+.wiki-ui-switcher-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.58rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--hybrid-ink-muted);
+  font-family: var(--hybrid-font-sans);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.35;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.wiki-ui-switcher-btn:hover {
+  color: var(--hybrid-ink);
+}
+
+.wiki-ui-switcher-btn.is-active {
+  background: var(--hybrid-switcher-active-bg, var(--hybrid-elevated));
+  color: var(--hybrid-switcher-active-fg, var(--hybrid-accent));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.wiki-ui-switcher-btn:focus-visible {
+  outline: 2px solid var(--hybrid-accent);
+  outline-offset: 2px;
+}
+
+/* Smooth View Transition when switching Modern <-> Classic */
+html.wiki-vt-ui-swap::view-transition-old(root),
+html.wiki-vt-ui-swap::view-transition-new(root) {
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html.wiki-vt-ui-swap::view-transition-group(wiki-ui-switcher) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 9999;
+}
+
+html.wiki-vt-ui-swap::view-transition-old(wiki-ui-switcher),
+html.wiki-vt-ui-swap::view-transition-new(wiki-ui-switcher) {
+  width: 100%;
+  height: 100%;
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wiki-ui-switcher {
+    view-transition-name: none;
+  }
+}
+
+/* Modern Reading Preferences popover (hidden in Classic where right rail owns controls) */
+.wiki-prefs-wrap {
+  display: none;
+  position: relative;
+}
+
+.wiki-prefs-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 70;
+  width: 17.5rem;
+  padding: 0.95rem 1rem;
+  border-radius: 12px;
+  border: 1px solid var(--hybrid-border-strong);
+  background: var(--hybrid-elevated);
+  color: var(--hybrid-ink);
+  box-shadow: var(--hybrid-shadow-pop);
+  font-family: var(--hybrid-font-sans);
+  font-size: 0.8rem;
+  display: grid;
+  gap: 0.78rem;
+}
+
+.wiki-prefs-popover[hidden] {
+  display: none;
+}
+
+.wiki-prefs-heading {
+  margin: 0;
+  font-family: var(--hybrid-font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--hybrid-ink-muted);
+}
+
+.wiki-prefs-group {
+  display: grid;
+  gap: 0.32rem;
+}
+
+.wiki-prefs-label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--hybrid-ink);
+}
+
+.wiki-prefs-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.wiki-prefs-seg label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.48rem;
+  border-radius: 6px;
+  border: 1px solid var(--hybrid-border);
+  background: var(--hybrid-canvas);
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+.wiki-prefs-seg label:has(input:checked) {
+  border-color: var(--hybrid-accent);
+  background: var(--hybrid-accent-soft);
+  color: var(--hybrid-accent);
+  font-weight: 600;
+}
+
+.wiki-prefs-tools {
+  border-top: 1px solid var(--hybrid-border);
+  padding-top: 0.65rem;
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.78rem;
+}
+
+.wiki-prefs-tools a {
+  color: var(--hybrid-accent);
+  text-decoration: none;
+  padding: 0.16rem 0.25rem;
+  border-radius: 5px;
+}
+
+.wiki-prefs-tools a:hover {
+  background: var(--hybrid-accent-soft);
+  text-decoration: none;
+}
+
+/* Modern-only hero hidden by default so Classic stays pure Vector 2022 */
+.wiki-modern-hero {
+  display: none;
+}
+
 /* Unified Search Omnibox */
 .hybrid-search-wrap {
   position: relative;
@@ -614,6 +786,13 @@ html.skin-theme-clientpref-night .hybrid-kbd {
     border-radius: 0;
     border-left: 0;
     border-right: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .wiki-ui-switcher-btn {
+    padding: 0.18rem 0.42rem;
+    font-size: 0.72rem;
   }
 }
 

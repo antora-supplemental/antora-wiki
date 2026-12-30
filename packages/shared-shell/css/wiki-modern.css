@@ -1,0 +1,702 @@
+/*
+ * Modern Dual-Skin Theme Layer (@antora-supplemental/hybrid-shell)
+ *
+ * Scoped strictly under html[data-ui-skin="modern"] so the Classic
+ * MediaWiki Vector 2022 skin (html[data-ui-skin="classic"]) remains untouched.
+ *
+ * Inspired by GraphWiki's clean Fluent modern wiki UI:
+ *   - Frosted 3.5rem top bar with [Docs | Wiki] + [Modern | Classic] switchers
+ *   - Main Page hero band with org-specific SVG backdrop, conjoined gradient search,
+ *     and live 2x2 stats grid
+ *   - Open canvas with elevated rounded article cards, crisp Plus Jakarta Sans display
+ *     headings, modern pill toolbar, and top-bar Reading Preferences popover
+ */
+
+html[data-ui-skin="modern"] {
+  --hybrid-topbar-h: 3.5rem;
+  --hybrid-sticky-top: var(--hybrid-topbar-h);
+  --mw-sticky-header-offset: var(--hybrid-topbar-h);
+
+  /* Modern surface & elevation defaults (overridden by org presets) */
+  --modern-canvas: #f5f7f9;
+  --modern-elevated: #ffffff;
+  --modern-muted: #edf1f5;
+  --modern-border: #dde3ea;
+  --modern-border-strong: #c5ced9;
+  --modern-radius-card: 14px;
+  --modern-radius-control: 8px;
+  --modern-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -14px rgba(15, 23, 42, 0.12);
+  --modern-shadow-hover: 0 2px 6px rgba(15, 23, 42, 0.06), 0 14px 32px -14px rgba(15, 23, 42, 0.16);
+  --modern-hero-wash: radial-gradient(58% 82% at 12% 0%, rgba(18, 114, 102, 0.09), transparent 62%),
+    radial-gradient(46% 62% at 88% 12%, rgba(15, 118, 110, 0.06), transparent 60%);
+  --modern-hero-btn-base: #0f5f55;
+  --modern-hero-btn-hover: #0c4d45;
+  --modern-hero-conic: conic-gradient(
+    from 0deg at 0% 72%,
+    rgba(6, 52, 46, 0.48) 0deg,
+    rgba(20, 184, 166, 0.45) 58deg,
+    rgba(94, 234, 212, 0.56) 114deg,
+    rgba(6, 52, 46, 0.24) 170deg,
+    transparent 192deg
+  );
+  --modern-hero-radial: radial-gradient(
+    ellipse 82% 138% at 84% 50%,
+    rgba(7, 48, 56, 0.44) 0%,
+    rgba(13, 148, 136, 0.36) 28%,
+    rgba(45, 212, 191, 0.52) 48%,
+    rgba(13, 148, 136, 0.22) 68%,
+    transparent 86%
+  );
+  --modern-mark-bg: linear-gradient(145deg, #0f766e, #127266);
+  --modern-mark-fg: #ffffff;
+  --modern-card-accent: var(--hybrid-accent, #127266);
+
+  /* Align Vector content heading font to crisp display sans in Modern skin */
+  --mw-heading-font: var(--hybrid-font-display, "Plus Jakarta Sans Variable", system-ui, sans-serif);
+}
+
+html[data-ui-skin="modern"].dark-theme,
+html[data-ui-skin="modern"].skin-theme-clientpref-night {
+  --modern-canvas: #0d1117;
+  --modern-elevated: #161c24;
+  --modern-muted: #1e2631;
+  --modern-border: rgba(255, 255, 255, 0.1);
+  --modern-border-strong: rgba(255, 255, 255, 0.18);
+  --modern-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 32px -14px rgba(0, 0, 0, 0.55);
+  --modern-shadow-hover: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 16px 36px -14px rgba(0, 0, 0, 0.65);
+  --modern-hero-wash: radial-gradient(60% 84% at 12% 0%, rgba(45, 212, 191, 0.16), transparent 64%),
+    radial-gradient(46% 62% at 88% 12%, rgba(255, 255, 255, 0.04), transparent 60%);
+  --modern-hero-btn-base: #0d5e55;
+  --modern-hero-btn-hover: #0f766e;
+  --modern-mark-bg: linear-gradient(145deg, #14b8a6, #2dd4bf);
+  --modern-mark-fg: #04201c;
+}
+
+/* Base Canvas */
+html[data-ui-skin="modern"] body.mw-hybrid-body {
+  background-color: var(--modern-canvas);
+}
+
+/* Modern Frosted Top Bar */
+html[data-ui-skin="modern"] .hybrid-topbar {
+  border-top: 0;
+  border-bottom: 1px solid var(--modern-border);
+  background: color-mix(in srgb, var(--modern-elevated) 88%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+html[data-ui-skin="modern"] .hybrid-topbar-inner {
+  max-width: 84rem;
+}
+
+html[data-ui-skin="modern"] .hybrid-brand-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--modern-mark-bg);
+  color: var(--modern-mark-fg);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+html[data-ui-skin="modern"] .hybrid-brand-mark svg {
+  width: 17px;
+  height: 17px;
+  display: block;
+}
+
+html[data-ui-skin="modern"] .hybrid-search-form {
+  height: 2.15rem;
+  border-radius: var(--modern-radius-control);
+  background: var(--modern-muted);
+  border-color: var(--modern-border);
+}
+
+html[data-ui-skin="modern"] .hybrid-search-form:focus-within {
+  background: var(--modern-elevated);
+  border-color: var(--hybrid-accent);
+}
+
+/* Show Modern Preferences trigger button in Modern skin */
+html[data-ui-skin="modern"] .wiki-prefs-wrap {
+  display: inline-flex;
+  position: relative;
+}
+
+/* Modern Switcher Polish */
+html[data-ui-skin="modern"] .wiki-ui-switcher {
+  background: var(--modern-muted);
+  border-color: var(--modern-border);
+  border-radius: var(--modern-radius-control);
+}
+
+html[data-ui-skin="modern"] .wiki-ui-switcher .wiki-ui-switcher-btn.is-active {
+  background: var(--modern-elevated);
+  color: var(--hybrid-accent);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+html[data-ui-skin="modern"].dark-theme .wiki-ui-switcher .wiki-ui-switcher-btn.is-active,
+html[data-ui-skin="modern"].skin-theme-clientpref-night .wiki-ui-switcher .wiki-ui-switcher-btn.is-active {
+  background: #232d3b;
+  color: var(--hybrid-accent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+/* Main Page Modern Hero Band */
+html[data-ui-skin="modern"] .wiki-modern-hero {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  background-color: var(--modern-elevated);
+  background-image: var(--modern-hero-wash);
+  border-bottom: 1px solid var(--modern-border);
+  padding: 2.75rem 1.25rem 2.5rem;
+}
+
+html[data-ui-skin="modern"] .wiki-modern-hero-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.48;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.95) 0%,
+    rgba(0, 0, 0, 0.72) 56%,
+    rgba(0, 0, 0, 0.16) 84%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.95) 0%,
+    rgba(0, 0, 0, 0.72) 56%,
+    rgba(0, 0, 0, 0.16) 84%,
+    transparent 100%
+  );
+}
+
+html[data-ui-skin="modern"].dark-theme .wiki-modern-hero-bg,
+html[data-ui-skin="modern"].skin-theme-clientpref-night .wiki-modern-hero-bg {
+  opacity: 0.38;
+}
+
+html[data-ui-skin="modern"] .wiki-modern-hero-bg svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+html[data-ui-skin="modern"] .wiki-modern-hero-inner {
+  position: relative;
+  z-index: 1;
+  max-width: 84rem;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 2.25rem;
+  align-items: end;
+}
+
+html[data-ui-skin="modern"] .wiki-modern-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 0 0.7rem;
+  font-family: var(--hybrid-font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--hybrid-accent);
+}
+
+html[data-ui-skin="modern"] .wiki-modern-hero-title {
+  margin: 0;
+  font-family: var(--hybrid-font-display);
+  font-size: clamp(1.85rem, 3.2vw, 2.85rem);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  color: var(--hybrid-ink);
+}
+
+html[data-ui-skin="modern"] .wiki-modern-hero-subtitle {
+  margin: 0.9rem 0 1.4rem;
+  max-width: 38rem;
+  font-size: 1.02rem;
+  line-height: 1.55;
+  color: var(--hybrid-ink-muted);
+}
+
+/* Conjoined Hero Search Bar with Luminous Conic+Radial Button */
+html[data-ui-skin="modern"] .wiki-modern-hero-search {
+  display: flex;
+  align-items: stretch;
+  max-width: 36rem;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid var(--modern-border-strong);
+  background: var(--modern-elevated);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+html[data-ui-skin="modern"] .wiki-modern-hero-search:focus-within {
+  border-color: var(--hybrid-accent);
+  box-shadow: 0 0 0 3px var(--hybrid-accent-ring);
+}
+
+html[data-ui-skin="modern"] .wiki-modern-hero-search-field {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+}
+
+html[data-ui-skin="modern"] .wiki-modern-hero-search-icon {
+  position: absolute;
+  left: 0.85rem;
+  width: 16px;
+  height: 16px;
+  color: var(--hybrid-ink-muted);
+  pointer-events: none;
+}
+
+html[data-ui-skin="modern"] .wiki-modern-hero-search-input {
+  width: 100%;
+  height: 2.85rem;
+  padding: 0 0.85rem 0 2.45rem;
+  border: 0;
+  background: transparent;
+  color: var(--hybrid-ink);
+  font-family: var(--hybrid-font-sans);
+  font-size: 0.94rem;
+  outline: none;
+}
+
+html[data-ui-skin="modern"] .wiki-modern-hero-search-input::placeholder {
+  color: var(--hybrid-ink-muted);
+}
+
+html[data-ui-skin="modern"] .wiki-modern-hero-search-btn {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  height: 2.85rem;
+  padding: 0 1.25rem;
+  border: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.16);
+  background-color: var(--modern-hero-btn-base);
+  color: #ffffff;
+  font-family: var(--hybrid-font-sans);
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 150ms ease;
+}
+
+html[data-ui-skin="modern"] .wiki-modern-hero-search-btn::before,
+html[data-ui-skin="modern"] .wiki-modern-hero-search-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+html[data-ui-skin="modern"] .wiki-modern-hero-search-btn::before {
+  background: var(--modern-hero-conic);
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 52%, transparent 92%);
+  mask-image: linear-gradient(to right, #000 0%, #000 52%, transparent 92%);
+  opacity: 0.92;
+}
+
+html[data-ui-skin="modern"] .wiki-modern-hero-search-btn::after {
+  background: var(--modern-hero-radial);
+  opacity: 0.9;
+}
+
+html[data-ui-skin="modern"] .wiki-modern-hero-search-btn:hover {
+  background-color: var(--modern-hero-btn-hover);
+}
+
+html[data-ui-skin="modern"] .wiki-modern-hero-search-btn:hover::before,
+html[data-ui-skin="modern"] .wiki-modern-hero-search-btn:hover::after {
+  opacity: 1;
+}
+
+html[data-ui-skin="modern"] .wiki-modern-hero-search-btn:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: -3px;
+}
+
+html[data-ui-skin="modern"] .wiki-modern-hero-search-btn span {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-ui-skin="modern"] .wiki-modern-hero-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.15rem;
+  margin-top: 0.9rem;
+  font-size: 0.82rem;
+}
+
+html[data-ui-skin="modern"] .wiki-modern-hero-links a {
+  color: var(--hybrid-ink-muted);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+html[data-ui-skin="modern"] .wiki-modern-hero-links a:hover {
+  color: var(--hybrid-accent);
+  text-decoration: underline;
+}
+
+/* Live Stats 2x2 Grid */
+html[data-ui-skin="modern"] .wiki-modern-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+html[data-ui-skin="modern"] .wiki-modern-stat-card {
+  padding: 0.95rem 1.05rem;
+  border-radius: var(--modern-radius-card);
+  background: color-mix(in srgb, var(--modern-elevated) 92%, transparent);
+  border: 1px solid var(--modern-border);
+  box-shadow: var(--modern-shadow-card);
+  text-decoration: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+html[data-ui-skin="modern"] .wiki-modern-stat-card:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--hybrid-accent) 42%, var(--modern-border));
+  box-shadow: var(--modern-shadow-hover);
+  text-decoration: none;
+}
+
+html[data-ui-skin="modern"] .wiki-modern-stat-label {
+  font-family: var(--hybrid-font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--hybrid-ink-muted);
+}
+
+html[data-ui-skin="modern"] .wiki-modern-stat-value {
+  font-family: var(--hybrid-font-display);
+  font-size: 1.55rem;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--hybrid-ink);
+  letter-spacing: -0.02em;
+}
+
+/* Open Modern Container (drop heavy Classic outer sheet border) */
+html[data-ui-skin="modern"] .hybrid-container {
+  max-width: 84rem;
+  margin: 1.35rem auto 2.5rem;
+  padding: 0 1.25rem;
+}
+
+html[data-ui-skin="modern"].vector-feature-limited-width-clientpref-0 .hybrid-container,
+html[data-ui-skin="modern"].vector-feature-limited-width-clientpref-0 .hybrid-topbar-inner,
+html[data-ui-skin="modern"].vector-feature-limited-width-clientpref-0 .hybrid-footer,
+html[data-ui-skin="modern"].vector-feature-limited-width-clientpref-0 .wiki-modern-hero-inner {
+  max-width: 100%;
+}
+
+html[data-ui-skin="modern"] .hybrid-container-card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* 2-Column Modern Layout: Sidebar + Elevated Content Card */
+html[data-ui-skin="modern"] .mw-page-container {
+  padding: 0;
+}
+
+html[data-ui-skin="modern"] .mw-page-container-inner {
+  grid-template-columns: 14.5rem minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+/* Hide Classic right rail in Modern mode (controls move to top-bar Preferences popover) */
+html[data-ui-skin="modern"] .vector-column-end {
+  display: none;
+}
+
+/* Full-width content on Main Page when hero handles orientation */
+html[data-ui-skin="modern"] body.is-main-page .mw-page-container-inner {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+html[data-ui-skin="modern"] body.is-main-page .vector-column-start {
+  display: none;
+}
+
+/* Modern Left Sidebar Card */
+html[data-ui-skin="modern"] .vector-column-start {
+  top: calc(var(--hybrid-topbar-h) + 1rem);
+  padding: 0.9rem;
+  border-radius: var(--modern-radius-card);
+  background: var(--modern-elevated);
+  border: 1px solid var(--modern-border);
+  box-shadow: var(--modern-shadow-card);
+}
+
+html[data-ui-skin="modern"] .vector-sidebar-tabs {
+  border-bottom: 0;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--modern-radius-control);
+  background: var(--modern-muted);
+  margin-bottom: 0.7rem;
+}
+
+html[data-ui-skin="modern"] .vector-sidebar-tab {
+  border: 0;
+  border-bottom: 0;
+  border-radius: 6px;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--hybrid-ink-muted);
+}
+
+html[data-ui-skin="modern"] .vector-sidebar-tab.is-active {
+  background: var(--modern-elevated);
+  color: var(--hybrid-accent);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+/* Modern Elevated Article Card */
+html[data-ui-skin="modern"] .mw-content-container {
+  background: var(--modern-elevated);
+  border: 1px solid var(--modern-border);
+  border-radius: var(--modern-radius-card);
+  padding: 1.75rem 2rem;
+  box-shadow: var(--modern-shadow-card);
+  max-width: none;
+}
+
+/* Modern Typography & Toolbar */
+html[data-ui-skin="modern"] .firstHeading {
+  font-family: var(--hybrid-font-display);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  border-bottom: 0;
+  padding-bottom: 0.15rem;
+}
+
+html[data-ui-skin="modern"] .vector-page-titlebar {
+  border-bottom: 1px solid var(--modern-border);
+  padding-bottom: 0.65rem;
+  margin-bottom: 0.75rem;
+}
+
+html[data-ui-skin="modern"] .vector-page-toolbar {
+  border-bottom: 1px solid var(--modern-border);
+  padding-bottom: 0.5rem;
+  margin-bottom: 0.85rem;
+}
+
+html[data-ui-skin="modern"] .vector-menu-tabs {
+  gap: 0.25rem;
+}
+
+html[data-ui-skin="modern"] .vector-menu-tabs li {
+  border: 0;
+  margin: 0;
+}
+
+html[data-ui-skin="modern"] .vector-menu-tabs li a {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.3rem 0.68rem;
+  border-radius: 7px;
+  border-bottom: 0;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--hybrid-ink-muted);
+  text-decoration: none;
+}
+
+html[data-ui-skin="modern"] .vector-menu-tabs li a:hover {
+  background: var(--modern-muted);
+  color: var(--hybrid-ink);
+}
+
+html[data-ui-skin="modern"] .vector-menu-tabs li.selected a {
+  background: var(--hybrid-accent-soft);
+  color: var(--hybrid-accent);
+  font-weight: 600;
+  border-bottom: 0;
+}
+
+html[data-ui-skin="modern"] .mw-parser-output h2,
+html[data-ui-skin="modern"] .mw-parser-output h3,
+html[data-ui-skin="modern"] .mw-parser-output h4 {
+  font-family: var(--hybrid-font-display);
+  letter-spacing: -0.018em;
+}
+
+html[data-ui-skin="modern"] .mw-parser-output h2 {
+  border-bottom-color: var(--modern-border);
+}
+
+/* Modern Portal Cards on Main Page */
+html[data-ui-skin="modern"] .mw-portal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15.5rem, 1fr));
+  gap: 1rem;
+  margin: 1.25rem 0;
+}
+
+html[data-ui-skin="modern"] .mw-portal-box {
+  padding: 1.15rem 1.25rem;
+  border-radius: var(--modern-radius-card);
+  background: var(--modern-muted);
+  border: 1px solid var(--modern-border);
+  box-shadow: none;
+  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+html[data-ui-skin="modern"] .mw-portal-box:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--hybrid-accent) 42%, var(--modern-border));
+  box-shadow: var(--modern-shadow-card);
+}
+
+html[data-ui-skin="modern"] .mw-portal-box h3 {
+  margin-top: 0;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid var(--modern-border);
+  color: var(--hybrid-ink);
+  font-size: 0.98rem;
+}
+
+/* Modern Cards, Infobox, Callouts, Tables */
+html[data-ui-skin="modern"] .mw-card {
+  border-radius: var(--modern-radius-card);
+  border-color: var(--modern-border);
+  background: var(--modern-elevated);
+  box-shadow: var(--modern-shadow-card);
+}
+
+html[data-ui-skin="modern"] .infobox {
+  border-radius: var(--modern-radius-card);
+  border-color: var(--modern-border);
+  background: var(--modern-muted);
+  overflow: hidden;
+}
+
+html[data-ui-skin="modern"] .infobox-title {
+  background: var(--hybrid-accent-soft);
+  color: var(--hybrid-accent);
+  border-bottom: 1px solid var(--modern-border);
+  font-family: var(--hybrid-font-display);
+}
+
+html[data-ui-skin="modern"] .ambox,
+html[data-ui-skin="modern"] .mw-message-box {
+  border-radius: 10px;
+}
+
+html[data-ui-skin="modern"] .wikitable {
+  border-radius: 10px;
+  overflow: hidden;
+  border-color: var(--modern-border);
+}
+
+html[data-ui-skin="modern"] .navbox {
+  border-radius: var(--modern-radius-card);
+  border-color: var(--modern-border);
+  overflow: hidden;
+}
+
+html[data-ui-skin="modern"] #catlinks {
+  border-radius: 10px;
+  border-color: var(--modern-border);
+  background: var(--modern-muted);
+}
+
+html[data-ui-skin="modern"] .hybrid-footer {
+  max-width: 84rem;
+  border-top-color: var(--modern-border);
+}
+
+/* Modern Sticky Table Headers keep flush offset under 3.5rem topbar */
+html[data-ui-skin="modern"] .wikitable thead th,
+html[data-ui-skin="modern"] table.sticky-header thead th {
+  top: var(--hybrid-topbar-h);
+}
+
+/* Responsive adjustments */
+@media (max-width: 960px) {
+  html[data-ui-skin="modern"] .wiki-modern-hero {
+    padding: 2rem 1rem 1.75rem;
+  }
+  html[data-ui-skin="modern"] .wiki-modern-hero-inner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+  html[data-ui-skin="modern"] .mw-page-container-inner {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html[data-ui-skin="modern"] .vector-column-start {
+    position: static;
+  }
+  html[data-ui-skin="modern"] .mw-content-container {
+    padding: 1.25rem 1.15rem;
+  }
+}
+
+@media (max-width: 640px) {
+  html[data-ui-skin="modern"] .hybrid-container {
+    margin: 0.75rem auto 1.5rem;
+    padding: 0 0.65rem;
+  }
+  html[data-ui-skin="modern"] .wiki-modern-stats {
+    gap: 0.5rem;
+  }
+  html[data-ui-skin="modern"] .wiki-modern-stat-card {
+    padding: 0.75rem 0.85rem;
+  }
+  html[data-ui-skin="modern"] .wiki-modern-stat-value {
+    font-size: 1.3rem;
+  }
+  html[data-ui-skin="modern"] .wiki-modern-hero-search-btn {
+    padding: 0 0.9rem;
+  }
+}
+
+@media print {
+  html[data-ui-skin="modern"] .wiki-modern-hero,
+  html[data-ui-skin="modern"] .wiki-prefs-wrap,
+  html[data-ui-skin="modern"] .wiki-ui-switcher {
+    display: none !important;
+  }
+  html[data-ui-skin="modern"] .mw-content-container {
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+  }
+}

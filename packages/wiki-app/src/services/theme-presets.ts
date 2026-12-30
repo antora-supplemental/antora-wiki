@@ -3,6 +3,16 @@ export interface PartnerOrgLink {
   url: string;
 }
 
+export interface ModernPresetMeta {
+  presetKey: "devcentr" | "antora-supplemental";
+  eyebrow: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  searchPlaceholder: string;
+  brandMarkSvg: string;
+  heroBackdropSvg: string;
+}
+
 const ANTORA_SUPPLEMENTAL_CSS = `
 :root {
   /* Antora Supplemental — Botanical Paper & Forest Leaf Green */
@@ -42,6 +52,37 @@ const ANTORA_SUPPLEMENTAL_CSS = `
   --background-color-neutral-subtle: #f3faf5;
   --background-color-progressive-subtle: #e4f2e8;
   --background-color-success-subtle: #e4f2e8;
+}
+
+html[data-ui-skin="modern"] {
+  --modern-canvas: #f3faf5;
+  --modern-elevated: #ffffff;
+  --modern-muted: #eaf5ed;
+  --modern-border: #c8e6c9;
+  --modern-border-strong: #9ccc9f;
+  --modern-hero-wash: radial-gradient(60% 85% at 12% 0%, rgba(27, 94, 32, 0.11), transparent 62%),
+    radial-gradient(46% 62% at 88% 12%, rgba(76, 175, 80, 0.08), transparent 60%);
+  --modern-hero-btn-base: #1b5e20;
+  --modern-hero-btn-hover: #144718;
+  --modern-hero-conic: conic-gradient(
+    from 0deg at 0% 72%,
+    rgba(13, 48, 18, 0.5) 0deg,
+    rgba(46, 125, 50, 0.48) 58deg,
+    rgba(129, 199, 132, 0.52) 114deg,
+    rgba(13, 48, 18, 0.24) 170deg,
+    transparent 192deg
+  );
+  --modern-hero-radial: radial-gradient(
+    ellipse 82% 138% at 84% 50%,
+    rgba(13, 42, 22, 0.44) 0%,
+    rgba(46, 125, 50, 0.36) 28%,
+    rgba(102, 187, 106, 0.48) 48%,
+    rgba(46, 125, 50, 0.22) 68%,
+    transparent 86%
+  );
+  --modern-mark-bg: linear-gradient(145deg, #2e7d32, #1b5e20);
+  --modern-mark-fg: #f4fbf6;
+  --modern-card-accent: #1b5e20;
 }
 
 html.dark-theme,
@@ -84,6 +125,21 @@ html.skin-theme-clientpref-night {
   --background-color-progressive-subtle: rgba(129, 199, 132, 0.14);
   --background-color-success-subtle: rgba(129, 199, 132, 0.14);
 }
+
+html[data-ui-skin="modern"].dark-theme,
+html[data-ui-skin="modern"].skin-theme-clientpref-night {
+  --modern-canvas: #0c1710;
+  --modern-elevated: #14261a;
+  --modern-muted: #193122;
+  --modern-border: rgba(129, 199, 132, 0.22);
+  --modern-border-strong: rgba(129, 199, 132, 0.38);
+  --modern-hero-wash: radial-gradient(60% 84% at 12% 0%, rgba(129, 199, 132, 0.18), transparent 64%),
+    radial-gradient(46% 62% at 88% 12%, rgba(46, 125, 50, 0.14), transparent 60%);
+  --modern-hero-btn-base: #1b5e20;
+  --modern-hero-btn-hover: #256f2a;
+  --modern-mark-bg: linear-gradient(145deg, #43a047, #81c784);
+  --modern-mark-fg: #0b1a10;
+}
 `.trim();
 
 const DEVCENTR_CSS = `
@@ -116,6 +172,37 @@ const DEVCENTR_CSS = `
   --border-color-progressive: #127266;
 }
 
+html[data-ui-skin="modern"] {
+  --modern-canvas: #f5f7f9;
+  --modern-elevated: #ffffff;
+  --modern-muted: #edf1f5;
+  --modern-border: #d9e0e8;
+  --modern-border-strong: #bcc6d3;
+  --modern-hero-wash: radial-gradient(60% 85% at 12% 0%, rgba(18, 114, 102, 0.10), transparent 62%),
+    radial-gradient(46% 62% at 88% 12%, rgba(13, 148, 136, 0.07), transparent 60%);
+  --modern-hero-btn-base: #0f5f55;
+  --modern-hero-btn-hover: #0c4d45;
+  --modern-hero-conic: conic-gradient(
+    from 0deg at 0% 72%,
+    rgba(6, 52, 46, 0.5) 0deg,
+    rgba(20, 184, 166, 0.46) 58deg,
+    rgba(94, 234, 212, 0.55) 114deg,
+    rgba(6, 52, 46, 0.24) 170deg,
+    transparent 192deg
+  );
+  --modern-hero-radial: radial-gradient(
+    ellipse 82% 138% at 84% 50%,
+    rgba(8, 46, 54, 0.44) 0%,
+    rgba(13, 148, 136, 0.36) 28%,
+    rgba(45, 212, 191, 0.52) 48%,
+    rgba(13, 148, 136, 0.22) 68%,
+    transparent 86%
+  );
+  --modern-mark-bg: linear-gradient(145deg, #2a3444, #1b2430);
+  --modern-mark-fg: #5eead4;
+  --modern-card-accent: #127266;
+}
+
 html.dark-theme,
 html.skin-theme-clientpref-night {
   --hybrid-canvas: #0b0e13;
@@ -144,11 +231,68 @@ html.skin-theme-clientpref-night {
   --color-progressive--active: #99f6e4;
   --border-color-progressive: #2dd4bf;
 }
+
+html[data-ui-skin="modern"].dark-theme,
+html[data-ui-skin="modern"].skin-theme-clientpref-night {
+  --modern-canvas: #0d1117;
+  --modern-elevated: #161c24;
+  --modern-muted: #1e2631;
+  --modern-border: rgba(255, 255, 255, 0.10);
+  --modern-border-strong: rgba(255, 255, 255, 0.19);
+  --modern-hero-wash: radial-gradient(60% 84% at 12% 0%, rgba(45, 212, 191, 0.17), transparent 64%),
+    radial-gradient(46% 62% at 88% 12%, rgba(255, 255, 255, 0.04), transparent 60%);
+  --modern-hero-btn-base: #0d5e55;
+  --modern-hero-btn-hover: #0f766e;
+  --modern-mark-bg: linear-gradient(145deg, #222d3c, #141a22);
+  --modern-mark-fg: #2dd4bf;
+}
 `.trim();
 
-export function getThemePresetCss(preset?: string): string {
+const DEVCENTR_MARK_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2.5 21 8.5 17.5 19.5 6.5 19.5 3 8.5"/><circle cx="12" cy="11.5" r="2.2" fill="currentColor" stroke="none"/><path d="M12 2.5v6.8M21 8.5l-7 2.2M3 8.5l7 2.2M17.5 19.5l-4-6.1M6.5 19.5l4-6.1" opacity="0.65"/></svg>`;
+
+const DEVCENTR_BACKDROP_SVG = `<svg viewBox="0 0 1200 320" preserveAspectRatio="xMidYMid slice" fill="none" aria-hidden="true"><g stroke="var(--hybrid-accent)" stroke-width="1" opacity="0.22"><path d="M0 64H1200M0 128H1200M0 192H1200M0 256H1200"/><path d="M120 0V320M240 0V320M360 0V320M480 0V320M600 0V320M720 0V320M840 0V320M960 0V320M1080 0V320"/></g><g stroke="var(--hybrid-accent)" stroke-width="1.6" stroke-linecap="round" opacity="0.45"><path d="M600 128L720 64L840 128L960 64L1080 128"/><path d="M720 64L720 192L840 256L960 192L1080 128"/><path d="M840 128L840 256M600 128L720 192"/></g><g fill="var(--hybrid-accent)" opacity="0.55"><circle cx="600" cy="128" r="4"/><circle cx="720" cy="64" r="5"/><circle cx="840" cy="128" r="6"/><circle cx="960" cy="64" r="4.5"/><circle cx="1080" cy="128" r="5"/><circle cx="720" cy="192" r="4.5"/><circle cx="840" cy="256" r="4"/><circle cx="960" cy="192" r="5"/></g></svg>`;
+
+const ANTORA_MARK_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20c4.5-1.5 7.5-6 7.5-12-4.5.5-8.5 3-10.5 7.5"/><path d="M12 20c-4.5-1.5-7.5-6-7.5-12 3.2.4 6.2 1.8 8.2 4.2"/><path d="M12 20V8"/></svg>`;
+
+const ANTORA_BACKDROP_SVG = `<svg viewBox="0 0 1200 320" preserveAspectRatio="xMidYMid slice" fill="none" aria-hidden="true"><g stroke="var(--hybrid-accent)" stroke-width="1.35" stroke-linecap="round" opacity="0.32"><path d="M580 260C670 190 760 130 920 90C1020 65 1110 72 1190 48"/><path d="M680 280C760 195 850 165 980 150C1060 140 1125 112 1195 88"/><path d="M740 40C790 105 830 145 920 90"/><path d="M860 165C900 195 950 215 1030 220"/><path d="M980 150C1005 110 1045 86 1105 70"/></g><g fill="var(--hybrid-accent)" opacity="0.45"><circle cx="740" cy="40" r="4.5"/><circle cx="920" cy="90" r="6"/><circle cx="980" cy="150" r="5"/><circle cx="860" cy="165" r="4"/><circle cx="1030" cy="220" r="4.5"/><circle cx="1105" cy="70" r="5"/></g></svg>`;
+
+export function getThemePresetKey(preset?: string): "devcentr" | "antora-supplemental" {
   const key = (preset || "devcentr").trim().toLowerCase();
   if (key === "antora-supplemental" || key === "antora") {
+    return "antora-supplemental";
+  }
+  return "devcentr";
+}
+
+export function getModernPresetMeta(preset?: string): ModernPresetMeta {
+  const key = getThemePresetKey(preset);
+  if (key === "antora-supplemental") {
+    return {
+      presetKey: "antora-supplemental",
+      eyebrow: "ANTORA SUPPLEMENTAL WIKI",
+      heroTitle: "Antora 3 extensions and reference, mapped.",
+      heroSubtitle:
+        "Fast-moving extension matrices, templates, and hybrid bridge catalogs in SQLite/D1 beside normative Git-backed Antora 3 documentation.",
+      searchPlaceholder: "Try Facto Stack, Sticky Headers, Wikitext, Valentus…",
+      brandMarkSvg: ANTORA_MARK_SVG,
+      heroBackdropSvg: ANTORA_BACKDROP_SVG,
+    };
+  }
+  return {
+    presetKey: "devcentr",
+    eyebrow: "DEVCENTR LIVING REFERENCE",
+    heroTitle: "Developer references, continuously updated.",
+    heroSubtitle:
+      "Curated tool catalogs, vendor matrices, and living engineering references backed by SQLite/D1 beside normative Antora 3 docs.",
+    searchPlaceholder: "Try Windows PATH, GPU API, Package Registries…",
+    brandMarkSvg: DEVCENTR_MARK_SVG,
+    heroBackdropSvg: DEVCENTR_BACKDROP_SVG,
+  };
+}
+
+export function getThemePresetCss(preset?: string): string {
+  const key = getThemePresetKey(preset);
+  if (key === "antora-supplemental") {
     return ANTORA_SUPPLEMENTAL_CSS;
   }
   return DEVCENTR_CSS;

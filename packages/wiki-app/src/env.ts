@@ -4,6 +4,7 @@ export interface WikiEnv {
   HYBRID_DOCS_URL?: string;
   WIKI_CATALOG_URL?: string;
   WIKI_THEME_PRESET?: string;
+  WIKI_DEFAULT_UI_SKIN?: string;
   WIKI_ORG_KEY?: string;
   WIKI_ORG_NAME?: string;
   WIKI_ORG_URL?: string;

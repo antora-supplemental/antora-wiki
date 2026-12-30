@@ -1,5 +1,6 @@
 import { escapeHtml, slugToHref, type TocEntry } from "@antora-supplemental/wikitext-engine";
 import type { AuthUser } from "../auth/auth.js";
+import { getModernPresetMeta } from "../services/theme-presets.js";
 
 export interface TreeItem {
   full_title: string;
@@ -36,6 +37,17 @@ export interface LayoutOptions {
   currentSlug?: string;
   pageStyles?: string[];
   themePresetCss?: string;
+  themePresetKey?: string;
+  defaultUiSkin?: "modern" | "classic";
+  initialUiSkin?: "modern" | "classic";
+  isMainPage?: boolean;
+  siteStats?: {
+    totalPages: number;
+    articles: number;
+    templates: number;
+    categories: number;
+    antoraPages: number;
+  };
   tenantDesignSystemCss?: string;
   orgName?: string;
   orgUrl?: string;
@@ -93,6 +105,58 @@ export function renderLayout(opts: LayoutOptions): string {
   const fullTitle = opts.title === opts.siteName ? opts.siteName : `${opts.title} — ${opts.siteName}`;
   const toc = opts.toc || [];
   const stickyDefault = opts.stickyTablesDefault ? "on" : "off";
+  const defaultSkin: "modern" | "classic" = opts.defaultUiSkin === "classic" ? "classic" : "modern";
+  const initialSkin: "modern" | "classic" = opts.initialUiSkin === "classic" ? "classic" : opts.initialUiSkin === "modern" ? "modern" : defaultSkin;
+  const modernMeta = getModernPresetMeta(opts.themePresetKey);
+  const presetKey = modernMeta.presetKey;
+  const stats = opts.siteStats;
+  const mainPageHeroHtml = opts.isMainPage
+    ? `<section class="wiki-modern-hero" aria-label="Wiki overview">
+    <div class="wiki-modern-hero-bg">${modernMeta.heroBackdropSvg}</div>
+    <div class="wiki-modern-hero-inner">
+      <div>
+        <p class="wiki-modern-eyebrow">${escapeHtml(modernMeta.eyebrow)}</p>
+        <h1 class="wiki-modern-hero-title">${escapeHtml(modernMeta.heroTitle)}</h1>
+        <p class="wiki-modern-hero-subtitle">${escapeHtml(modernMeta.heroSubtitle)}</p>
+        <form class="wiki-modern-hero-search" action="/wiki/Special:Search" method="get" role="search">
+          <div class="wiki-modern-hero-search-field">
+            <svg class="wiki-modern-hero-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input class="wiki-modern-hero-search-input" type="search" name="q" placeholder="${escapeHtml(modernMeta.searchPlaceholder)}" autocomplete="off" aria-label="Search ${escapeHtml(opts.siteName)}" />
+          </div>
+          <button class="wiki-modern-hero-search-btn" type="submit"><span>Search &rarr;</span></button>
+        </form>
+        <div class="wiki-modern-hero-links">
+          <a href="/wiki/Special:AllPages">Browse all pages</a>
+          <a href="/wiki/Special:Categories">Categories</a>
+          <a href="/wiki/Special:RecentChanges">Recent changes</a>
+          <a href="/wiki/Special:AntoraBridge">Antora bridge</a>
+        </div>
+      </div>
+      ${
+        stats
+          ? `<div class="wiki-modern-stats" aria-label="Wiki statistics">
+        <a class="wiki-modern-stat-card" href="/wiki/Special:AllPages">
+          <span class="wiki-modern-stat-label">Articles</span>
+          <span class="wiki-modern-stat-value">${stats.articles}</span>
+        </a>
+        <a class="wiki-modern-stat-card" href="/wiki/Special:AllPages?ns=10">
+          <span class="wiki-modern-stat-label">Templates</span>
+          <span class="wiki-modern-stat-value">${stats.templates}</span>
+        </a>
+        <a class="wiki-modern-stat-card" href="/wiki/Special:AntoraBridge">
+          <span class="wiki-modern-stat-label">Antora Docs</span>
+          <span class="wiki-modern-stat-value">${stats.antoraPages}</span>
+        </a>
+        <a class="wiki-modern-stat-card" href="/wiki/Special:Categories">
+          <span class="wiki-modern-stat-label">Categories</span>
+          <span class="wiki-modern-stat-value">${stats.categories}</span>
+        </a>
+      </div>`
+          : ""
+      }
+    </div>
+  </section>`
+    : "";
   const schemaGraph: Record<string, unknown>[] = [
     {
       "@type": "Organization",
@@ -180,7 +244,7 @@ export function renderLayout(opts: LayoutOptions): string {
       : `<a class="hybrid-btn" href="/wiki/Special:Login">Log in</a>`;
 
   return `<!DOCTYPE html>
-<html lang="en" class="vector-feature-custom-font-size-clientpref-1" data-sticky-tables="${stickyDefault}">
+<html lang="en" class="vector-feature-custom-font-size-clientpref-1" data-sticky-tables="${stickyDefault}" data-ui-skin="${initialSkin}" data-default-ui-skin="${defaultSkin}" data-theme-preset="${escapeHtml(presetKey)}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -199,6 +263,16 @@ export function renderLayout(opts: LayoutOptions): string {
   <script>
     (function () {
       try {
+        var params = new URLSearchParams(window.location.search);
+        var qs = (params.get('ui') || params.get('skin') || '').toLowerCase();
+        var defSkin = document.documentElement.getAttribute('data-default-ui-skin') || 'modern';
+        if (qs === 'modern' || qs === 'classic') {
+          localStorage.setItem('wiki-ui-skin', qs);
+          document.documentElement.setAttribute('data-ui-skin', qs);
+        } else {
+          var savedSkin = (localStorage.getItem('wiki-ui-skin') || '').toLowerCase();
+          document.documentElement.setAttribute('data-ui-skin', (savedSkin === 'modern' || savedSkin === 'classic') ? savedSkin : defSkin);
+        }
         var m = localStorage.getItem('antora-theme-mode') || 'system';
         var dark = m === 'dark' || (m === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
         if (dark) {
@@ -228,17 +302,18 @@ export function renderLayout(opts: LayoutOptions): string {
   <link rel="stylesheet" href="/assets/shell/css/hybrid-shell.css" />
   <link rel="stylesheet" href="/assets/shell/css/mediawiki-vector2022.css" />
   <link rel="stylesheet" href="/assets/shell/css/sticky-tables.css" />
+  <link rel="stylesheet" href="/assets/shell/css/wiki-modern.css" />
   <script type="application/ld+json">${jsonLd}</script>
   ${presetStyle}
   ${tenantStyle}
   ${customStyles}
   ${opts.extraHead || ""}
 </head>
-<body class="mw-hybrid-body" id="top">
+<body class="mw-hybrid-body${opts.isMainPage ? " is-main-page" : ""}" id="top">
   <header class="hybrid-topbar" role="banner">
     <div class="hybrid-topbar-inner">
       <a class="hybrid-brand" href="/wiki/Main_Page">
-        <span class="hybrid-brand-mark" aria-hidden="true">W</span>
+        <span class="hybrid-brand-mark" aria-hidden="true">${modernMeta.brandMarkSvg}</span>
         <span>${escapeHtml(opts.siteName)}</span>
         <span class="hybrid-brand-sub">Hybrid Antora 3</span>
       </a>
@@ -255,10 +330,64 @@ export function renderLayout(opts: LayoutOptions): string {
         <div id="hybrid-search-dropdown" class="hybrid-search-dropdown" hidden></div>
       </div>
       <div class="hybrid-actions">
+        <div class="wiki-ui-switcher" role="group" aria-label="Wiki interface theme">
+          <button type="button" class="wiki-ui-switcher-btn${initialSkin === "modern" ? " is-active" : ""}" data-ui-skin-btn="modern" aria-pressed="${initialSkin === "modern" ? "true" : "false"}">Modern</button>
+          <button type="button" class="wiki-ui-switcher-btn${initialSkin === "classic" ? " is-active" : ""}" data-ui-skin-btn="classic" aria-pressed="${initialSkin === "classic" ? "true" : "false"}">Classic</button>
+        </div>
         <a class="hybrid-btn hybrid-btn-primary" href="/wiki/Special:NewPage">+ New</a>
         <button id="hybrid-theme-toggle" class="hybrid-icon-btn" type="button" title="Toggle light/dark theme" aria-label="Toggle light/dark theme" aria-pressed="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
         </button>
+        <div class="wiki-prefs-wrap">
+          <button id="wiki-prefs-toggle" class="hybrid-icon-btn" type="button" title="Reading preferences &amp; tools" aria-label="Reading preferences and tools" aria-expanded="false" aria-controls="wiki-prefs-popover">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+          </button>
+          <div id="wiki-prefs-popover" class="wiki-prefs-popover" role="dialog" aria-label="Reading preferences" hidden>
+            <p class="wiki-prefs-heading">Reading Preferences</p>
+            <div class="wiki-prefs-group">
+              <span class="wiki-prefs-label">Interface</span>
+              <div class="wiki-prefs-seg">
+                <label><input type="radio" name="mw-ui-skin" value="modern"${initialSkin === "modern" ? " checked" : ""} /> Modern</label>
+                <label><input type="radio" name="mw-ui-skin" value="classic"${initialSkin === "classic" ? " checked" : ""} /> Classic</label>
+              </div>
+            </div>
+            <div class="wiki-prefs-group">
+              <span class="wiki-prefs-label">Text size</span>
+              <div class="wiki-prefs-seg">
+                <label><input type="radio" name="mw-font-size" value="0" /> Small</label>
+                <label><input type="radio" name="mw-font-size" value="1" checked /> Std</label>
+                <label><input type="radio" name="mw-font-size" value="2" /> Large</label>
+              </div>
+            </div>
+            <div class="wiki-prefs-group">
+              <span class="wiki-prefs-label">Width</span>
+              <div class="wiki-prefs-seg">
+                <label><input type="radio" name="mw-content-width" value="1" checked /> Standard</label>
+                <label><input type="radio" name="mw-content-width" value="0" /> Wide</label>
+              </div>
+            </div>
+            <div class="wiki-prefs-group">
+              <span class="wiki-prefs-label">Color</span>
+              <div class="wiki-prefs-seg">
+                <label><input type="radio" name="mw-theme" value="system" checked /> Auto</label>
+                <label><input type="radio" name="mw-theme" value="light" /> Light</label>
+                <label><input type="radio" name="mw-theme" value="dark" /> Dark</label>
+              </div>
+            </div>
+            <label style="display:inline-flex;align-items:center;gap:0.4rem;font-size:0.78rem;cursor:pointer;">
+              <input type="checkbox" id="wiki-modern-sticky-toggle" checked /> Sticky table headers
+            </label>
+            <div class="wiki-prefs-tools">
+              <p class="wiki-prefs-heading" style="margin-bottom:0.15rem;">Quick Tools</p>
+              <a href="/wiki/Special:RecentChanges">Recent changes</a>
+              <a href="/wiki/Special:PendingChanges">Pending changes${pendingBadge}</a>
+              <a href="/wiki/Special:AntoraBridge">Antora bridge</a>
+              <a href="/wiki/Special:AllPages">All pages</a>
+              <a href="/wiki/Special:Categories">Categories</a>
+              <a href="/wiki/Special:ApiSandbox">API sandbox</a>
+            </div>
+          </div>
+        </div>
         <a class="hybrid-icon-btn" href="/wiki/Special:Settings" title="Settings &amp; Backups" aria-label="Settings and Backups">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </a>
@@ -266,6 +395,8 @@ export function renderLayout(opts: LayoutOptions): string {
       </div>
     </div>
   </header>
+
+  ${mainPageHeroHtml}
 
   <div class="hybrid-container">
     <div class="hybrid-container-card">
@@ -320,6 +451,13 @@ export function renderLayout(opts: LayoutOptions): string {
                 </div>
               </div>
               <div class="vector-appearance-group">
+                <span class="vector-appearance-label">Interface</span>
+                <div class="vector-appearance-options">
+                  <label><input type="radio" name="mw-ui-skin" value="modern"${initialSkin === "modern" ? " checked" : ""} /> Modern</label>
+                  <label><input type="radio" name="mw-ui-skin" value="classic"${initialSkin === "classic" ? " checked" : ""} /> Classic (Vector 2022)</label>
+                </div>
+              </div>
+              <div class="vector-appearance-group">
                 <span class="vector-appearance-label">Color</span>
                 <div class="vector-appearance-options">
                   <label><input type="radio" name="mw-theme" value="system" checked /> Automatic</label>
@@ -357,7 +495,7 @@ export function renderLayout(opts: LayoutOptions): string {
 
   <footer class="hybrid-footer" role="contentinfo">
     <div>
-      <div><strong>${escapeHtml(opts.siteName)}</strong> &middot; Vector 2022–inspired hybrid wiki backed by SQLite/D1 + scheduled Git backups.</div>
+      <div><strong>${escapeHtml(opts.siteName)}</strong> &middot; Dual-skin hybrid wiki (Modern + Vector 2022) backed by SQLite/D1 + scheduled Git backups.</div>
       <div style="margin-top:0.25rem;">
         <a href="/wiki/Special:Version">Version</a> &middot;
         <a href="/wiki/Special:Settings">Backup settings</a> &middot;

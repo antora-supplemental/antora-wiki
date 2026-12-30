@@ -51,7 +51,7 @@ import { GraphRepository } from "./services/graph.js";
 import { AdminNotifier } from "./services/notifier.js";
 import { loadMediaFile, storeMediaFile } from "./services/storage.js";
 import { resolveTenantFromRequest, TenantRepository } from "./services/tenant.js";
-import { getPartnerOrgLinks, getThemePresetCss } from "./services/theme-presets.js";
+import { getPartnerOrgLinks, getThemePresetCss, getThemePresetKey } from "./services/theme-presets.js";
 import { renderArticleBody, renderMissingPage } from "./views/article.js";
 import { renderEditorBody } from "./views/editor.js";
 import { renderDiffBody, renderHistoryBody } from "./views/history.js";
@@ -94,19 +94,26 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
       pageStyles?: string[];
       description?: string;
       isContentPage?: boolean;
+      isMainPage?: boolean;
       breadcrumbs?: Array<{ name: string; url: string }>;
       pageMeta?: import("./views/layout.js").PageMetaHead;
     }
   ) => {
     const db = getDb(c.env);
     const tenantRepo = new TenantRepository(db);
-    const [settings, treePages, auth, resolvedTenant, pendingCount] = await Promise.all([
+    const [settings, treePages, auth, resolvedTenant, pendingCount, siteStats] = await Promise.all([
       repo.getSettings(),
       repo.getAllPages({ limit: 200 }),
       resolveAuth(c.req.raw, db, c.env),
       resolveTenantFromRequest(c.req.raw, tenantRepo).catch(() => null),
       repo.countPendingEdits().catch(() => 0),
+      opts.isMainPage ? repo.getStats().catch(() => undefined) : Promise.resolve(undefined),
     ]);
+    const rawDefaultSkin = String(settings.default_ui_skin || c.env.WIKI_DEFAULT_UI_SKIN || "modern").trim().toLowerCase();
+    const defaultUiSkin: "modern" | "classic" = rawDefaultSkin === "classic" ? "classic" : "modern";
+    const rawQuerySkin = String(c.req.query("ui") || c.req.query("skin") || "").trim().toLowerCase();
+    const initialUiSkin: "modern" | "classic" =
+      rawQuerySkin === "classic" || rawQuerySkin === "modern" ? rawQuerySkin : defaultUiSkin;
     return renderLayout({
       title: opts.title,
       siteName: c.env.WIKI_SITE_NAME || resolvedTenant?.tenant.display_name || settings.site_name,
@@ -120,6 +127,11 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
       currentSlug: opts.currentSlug,
       pageStyles: opts.pageStyles,
       themePresetCss: getThemePresetCss(c.env.WIKI_THEME_PRESET),
+      themePresetKey: getThemePresetKey(c.env.WIKI_THEME_PRESET),
+      defaultUiSkin,
+      initialUiSkin,
+      isMainPage: opts.isMainPage,
+      siteStats,
       tenantDesignSystemCss: resolvedTenant?.tenant.design_system_css_cache || undefined,
       orgName: c.env.WIKI_ORG_NAME || "antora-supplemental",
       orgUrl: c.env.WIKI_ORG_URL || "https://antora-supplemental.org/",
@@ -335,11 +347,14 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
     const safeDefaultModel = ["wikitext", "centrmark", "asciidoc", "markdown"].includes(rawDefaultModel)
       ? rawDefaultModel
       : "wikitext";
+    const rawDefaultSkin = String(fd.default_ui_skin || "modern").trim().toLowerCase();
+    const safeDefaultSkin = rawDefaultSkin === "classic" ? "classic" : "modern";
     await repo.updateSettings(
       {
         site_name: String(fd.site_name || "Antora Supplemental Wiki"),
         docs_base_url: String(fd.docs_base_url || "https://docs.antora-supplemental.org"),
         sticky_tables_default: String(fd.sticky_tables_default || "on"),
+        default_ui_skin: safeDefaultSkin,
         default_content_model: safeDefaultModel,
         edit_policy: String(fd.edit_policy || "auth-required"),
         backup_schedule: String(fd.backup_schedule || "daily"),
@@ -1706,6 +1721,7 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
               hasGitHubToken: Boolean(c.env.GITHUB_BACKUP_TOKEN),
               hasS3Creds: Boolean(c.env.S3_ACCESS_KEY_ID && c.env.S3_SECRET_ACCESS_KEY),
               themePreset: c.env.WIKI_THEME_PRESET || "devcentr",
+              defaultUiSkin: String(settings.default_ui_skin || c.env.WIKI_DEFAULT_UI_SKIN || "modern").trim().toLowerCase() === "classic" ? "classic" : "modern",
               envBackupRepo: c.env.GITHUB_BACKUP_REPO || "",
               pendingCount,
               flash: c.req.query("flash"),
@@ -1913,6 +1929,7 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
         pageStyles: styles,
         description: found.page.description || found.page.plain_text.slice(0, 155),
         isContentPage: true,
+        isMainPage: found.page.slug === "Main_Page",
         pageMeta: {
           audience: found.page.audience || undefined,
           usageContext: found.page.usage_context || undefined,

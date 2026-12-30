@@ -1,6 +1,6 @@
 {
   "name": "@antora-supplemental/wiki-cli",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "FreeCLI-aligned remote CLI for editing, searching, backing up, and syncing Antora 3 manifests with the Antora Supplemental Hybrid Wiki.",

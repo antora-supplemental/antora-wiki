@@ -3,6 +3,80 @@
  * Lightweight, conflict-free styling harmonized with Valentus v4 / Default UI tokens.
  */
 
+/* Segmented [Docs | Wiki] surface switcher — mirrors shared-shell hybrid-switcher */
+.hybrid-switcher.hybrid-nav-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  margin-inline: 0.25rem;
+  border-radius: 8px;
+  background: var(--valentus-canvas, var(--cs-canvas, #f3f5f8));
+  border: 1px solid var(--valentus-border, var(--cs-border, #d9dee7));
+  flex-shrink: 0;
+  box-sizing: border-box;
+  line-height: 1;
+}
+
+.hybrid-nav-switcher .hybrid-switcher-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.24rem 0.65rem;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none !important;
+  color: var(--valentus-ink-muted, var(--cs-ink-muted, #5a6270)) !important;
+  background: transparent;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.hybrid-nav-switcher a.hybrid-switcher-link:hover {
+  color: var(--valentus-ink, var(--cs-ink, #141820)) !important;
+  background: var(--valentus-accent-soft, var(--cs-accent-soft, rgba(15, 118, 110, 0.1)));
+  text-decoration: none !important;
+}
+
+.hybrid-nav-switcher .hybrid-switcher-link.is-active {
+  background: var(--valentus-elevated, var(--cs-elevated, #ffffff));
+  color: var(--valentus-accent, var(--cs-accent, #0e7068)) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  cursor: default;
+}
+
+.hybrid-nav-switcher .hybrid-switcher-link:focus-visible {
+  outline: 2px solid var(--valentus-accent, var(--cs-accent, #0e7068));
+  outline-offset: 2px;
+}
+
+html.dark-theme .hybrid-switcher.hybrid-nav-switcher {
+  background: var(--valentus-canvas, var(--cs-canvas, #0b0e13));
+  border-color: var(--valentus-border, var(--cs-border, rgba(255, 255, 255, 0.14)));
+}
+
+html.dark-theme .hybrid-nav-switcher .hybrid-switcher-link {
+  color: var(--valentus-ink-muted, var(--cs-ink-muted, #9aa3b2)) !important;
+}
+
+html.dark-theme .hybrid-nav-switcher a.hybrid-switcher-link:hover {
+  color: var(--valentus-ink, var(--cs-ink, #e8ebf0)) !important;
+  background: var(--valentus-accent-soft, var(--cs-accent-soft, rgba(45, 212, 191, 0.12)));
+}
+
+html.dark-theme .hybrid-nav-switcher .hybrid-switcher-link.is-active {
+  background: var(--valentus-elevated, var(--cs-elevated, #141a22));
+  color: var(--valentus-accent, var(--cs-accent, #2dd4bf)) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+html.dark-theme .hybrid-nav-switcher .hybrid-switcher-link:focus-visible {
+  outline-color: var(--valentus-accent, var(--cs-accent, #2dd4bf));
+}
+
+/* Legacy single-button class kept for backwards compatibility if custom templates still emit it */
 .hybrid-nav-wiki-btn,
 .navbar-end > a.navbar-item.hybrid-nav-wiki-btn {
   display: inline-flex;
@@ -118,6 +192,13 @@ a.mw-wiki-xref.is-pending {
 }
 
 @media (max-width: 640px) {
+  .hybrid-switcher.hybrid-nav-switcher {
+    margin-inline: 0.15rem;
+  }
+  .hybrid-nav-switcher .hybrid-switcher-link {
+    padding: 0.18rem 0.45rem;
+    font-size: 0.75rem;
+  }
   .hybrid-nav-wiki-btn {
     padding: 0 0.45rem;
     margin-right: 0.2rem;
@@ -128,6 +209,7 @@ a.mw-wiki-xref.is-pending {
 }
 
 @media print {
+  .hybrid-nav-switcher,
   .hybrid-nav-wiki-btn,
   .hybrid-footer-wiki {
     display: none !important;

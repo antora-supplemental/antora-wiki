@@ -1,6 +1,6 @@
 {
   "name": "@antora-supplemental/wiki-app",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "Cloudflare Workers + D1 (with Node 24 SQLite and Netlify/Turso adapters) MediaWiki Vector 2022 hybrid wiki for Antora 3.",

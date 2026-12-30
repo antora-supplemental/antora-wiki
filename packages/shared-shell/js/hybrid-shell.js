@@ -1,7 +1,9 @@
 /*
  * Shared Hybrid Shell Runtime (@antora-supplemental/hybrid-shell)
  * - Syncs Light/Dark theme with Valentus (localStorage['antora-theme-mode'])
+ * - Syncs Dual-Skin UI theme (Modern | Classic Vector 2022 via localStorage['wiki-ui-skin'] + ?ui=)
  * - Syncs Vector 2022 Appearance settings (font size, content width, sticky tables)
+ * - Powers Modern Reading Preferences popover
  * - Powers left-sidebar Contents/Page-Tree tabs & active heading scroll-spy
  * - Powers unified Search/Ask omnibox dropdown (Wiki + Antora Docs)
  * - Powers collapsible blocks, keyboard shortcuts, and WebMCP (document.modelContext)
@@ -17,6 +19,125 @@
     html.setAttribute("data-theme", isDark ? "dark" : "light");
     const btn = document.getElementById("hybrid-theme-toggle");
     if (btn) btn.setAttribute("aria-pressed", String(isDark));
+  }
+
+  function normalizeSkin(raw) {
+    const val = String(raw || "").trim().toLowerCase();
+    return val === "classic" || val === "modern" ? val : null;
+  }
+
+  function syncUiSkinControls(skin) {
+    document.querySelectorAll("[data-ui-skin-btn]").forEach((btn) => {
+      const active = btn.getAttribute("data-ui-skin-btn") === skin;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
+    document.querySelectorAll('input[name="mw-ui-skin"]').forEach((r) => {
+      r.checked = r.value === skin;
+    });
+  }
+
+  function applyUiSkin(rawSkin, opts) {
+    const skin = normalizeSkin(rawSkin) || "modern";
+    const html = document.documentElement;
+    const current = normalizeSkin(html.getAttribute("data-ui-skin"));
+    const animate = Boolean(opts && opts.animate && current && current !== skin);
+    const persist = !opts || opts.persist !== false;
+
+    const commit = () => {
+      html.setAttribute("data-ui-skin", skin);
+      if (persist) {
+        try {
+          localStorage.setItem("wiki-ui-skin", skin);
+        } catch {}
+      }
+      syncUiSkinControls(skin);
+      if (window.AntoraWikiStickyTables) {
+        window.AntoraWikiStickyTables.enhance(document);
+      }
+    };
+
+    if (!animate) {
+      commit();
+      return;
+    }
+    const reduced =
+      window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || typeof document.startViewTransition !== "function") {
+      commit();
+      return;
+    }
+    html.classList.add("wiki-vt-ui-swap");
+    try {
+      const vt = document.startViewTransition(() => commit());
+      const done = () => html.classList.remove("wiki-vt-ui-swap");
+      vt.finished.then(done, done);
+      if (vt.ready && typeof vt.ready.catch === "function") vt.ready.catch(() => {});
+    } catch {
+      html.classList.remove("wiki-vt-ui-swap");
+      commit();
+    }
+  }
+
+  function resolveInitialSkin() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const qSkin = normalizeSkin(params.get("ui") || params.get("skin"));
+      if (qSkin) {
+        localStorage.setItem("wiki-ui-skin", qSkin);
+        return qSkin;
+      }
+      const saved = normalizeSkin(localStorage.getItem("wiki-ui-skin"));
+      if (saved) return saved;
+    } catch {}
+    return normalizeSkin(document.documentElement.getAttribute("data-default-ui-skin")) || "modern";
+  }
+
+  function initUiSkin() {
+    const initial = resolveInitialSkin();
+    applyUiSkin(initial, { animate: false, persist: false });
+
+    document.querySelectorAll("[data-ui-skin-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = normalizeSkin(btn.getAttribute("data-ui-skin-btn"));
+        if (next) applyUiSkin(next, { animate: true, persist: true });
+      });
+    });
+
+    document.querySelectorAll('input[name="mw-ui-skin"]').forEach((r) => {
+      r.addEventListener("change", () => {
+        if (r.checked) applyUiSkin(r.value, { animate: true, persist: true });
+      });
+    });
+  }
+
+  function initPrefsPopover() {
+    const toggle = document.getElementById("wiki-prefs-toggle");
+    const pop = document.getElementById("wiki-prefs-popover");
+    if (!toggle || !pop) return;
+
+    function setOpen(open) {
+      pop.hidden = !open;
+      toggle.setAttribute("aria-expanded", String(open));
+    }
+
+    toggle.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      setOpen(pop.hidden);
+    });
+
+    document.addEventListener("click", (ev) => {
+      if (!pop.hidden && !ev.target.closest(".wiki-prefs-wrap")) {
+        setOpen(false);
+      }
+    });
+
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && !pop.hidden) {
+        setOpen(false);
+        toggle.focus();
+      }
+    });
   }
 
   function initAppearance() {
@@ -54,14 +175,19 @@
     document.querySelectorAll('input[name="mw-theme"]').forEach((r) => {
       r.checked = r.value === savedTheme;
       r.addEventListener("change", () => {
+        if (!r.checked) return;
         localStorage.setItem("antora-theme-mode", r.value);
         applyTheme(r.value);
+        document.querySelectorAll('input[name="mw-theme"]').forEach((o) => {
+          o.checked = o.value === r.value;
+        });
       });
     });
 
     document.querySelectorAll('input[name="mw-font-size"]').forEach((r) => {
       r.checked = r.value === savedSize;
       r.addEventListener("change", () => {
+        if (!r.checked) return;
         localStorage.setItem("mw-font-size", r.value);
         html.classList.remove(
           "vector-feature-custom-font-size-clientpref-0",
@@ -69,27 +195,40 @@
           "vector-feature-custom-font-size-clientpref-2"
         );
         html.classList.add("vector-feature-custom-font-size-clientpref-" + r.value);
+        document.querySelectorAll('input[name="mw-font-size"]').forEach((o) => {
+          o.checked = o.value === r.value;
+        });
       });
     });
 
     document.querySelectorAll('input[name="mw-content-width"]').forEach((r) => {
       r.checked = r.value === savedWidth;
       r.addEventListener("change", () => {
+        if (!r.checked) return;
         localStorage.setItem("mw-content-width", r.value);
         html.classList.toggle("vector-feature-limited-width-clientpref-0", r.value === "0");
+        document.querySelectorAll('input[name="mw-content-width"]').forEach((o) => {
+          o.checked = o.value === r.value;
+        });
       });
     });
 
-    const stickyToggle = document.getElementById("mw-sticky-tables-toggle");
-    if (stickyToggle) {
-      stickyToggle.checked = savedSticky !== "off";
-      stickyToggle.addEventListener("change", () => {
-        const v = stickyToggle.checked ? "on" : "off";
+    const stickyToggles = [
+      document.getElementById("mw-sticky-tables-toggle"),
+      document.getElementById("wiki-modern-sticky-toggle"),
+    ].filter(Boolean);
+    stickyToggles.forEach((stEl) => {
+      stEl.checked = savedSticky !== "off";
+      stEl.addEventListener("change", () => {
+        const v = stEl.checked ? "on" : "off";
         localStorage.setItem("mw-sticky-tables", v);
         html.setAttribute("data-sticky-tables", v);
+        stickyToggles.forEach((other) => {
+          other.checked = stEl.checked;
+        });
         if (window.AntoraWikiStickyTables) window.AntoraWikiStickyTables.enhance(document);
       });
-    }
+    });
   }
 
   function initSidebarTabs() {
@@ -306,6 +445,21 @@
           login: "/wiki/Special:Login",
         }),
       },
+      {
+        name: "set_wiki_ui_skin",
+        description: "Switch the wiki interface theme between 'modern' and 'classic' (MediaWiki Vector 2022).",
+        inputSchema: {
+          type: "object",
+          properties: {
+            skin: { type: "string", enum: ["modern", "classic"], description: "Target UI skin" },
+          },
+          required: ["skin"],
+        },
+        execute: async ({ skin }) => {
+          applyUiSkin(skin, { animate: true, persist: true });
+          return { ok: true, skin: normalizeSkin(skin) || "modern" };
+        },
+      },
     ];
     for (const t of tools) {
       try {
@@ -317,7 +471,9 @@
   }
 
   function boot() {
+    initUiSkin();
     initAppearance();
+    initPrefsPopover();
     initSidebarTabs();
     initTocScrollSpy();
     initCollapsibles();

@@ -123,3 +123,56 @@ test("moderated-community queues community edits into Special:PendingChanges and
   assert.equal(liveRes.status, 200);
   assert.ok((await liveRes.text()).includes("Use strict UTF-8."));
 });
+
+test("dual-skin Modern default, ?ui= override, org-specific hero, and Special:Settings default_ui_skin persistence", async () => {
+  const dc = await makeInstance({}, "devcentr");
+  const dcModern = await (await dc.req("/wiki/Main_Page")).text();
+  assert.ok(dcModern.includes('data-ui-skin="modern"'));
+  assert.ok(dcModern.includes('data-default-ui-skin="modern"'));
+  assert.ok(dcModern.includes('data-theme-preset="devcentr"'));
+  assert.ok(dcModern.includes("wiki-ui-switcher"));
+  assert.ok(dcModern.includes('data-ui-skin-btn="modern"'));
+  assert.ok(dcModern.includes('data-ui-skin-btn="classic"'));
+  assert.ok(dcModern.includes("wiki-modern.css"));
+  assert.ok(dcModern.includes("wiki-modern-hero"));
+  assert.ok(dcModern.includes("DEVCENTR LIVING REFERENCE"));
+  assert.ok(dcModern.includes("Developer references, continuously updated."));
+
+  const dcClassicQs = await (await dc.req("/wiki/Main_Page?ui=classic")).text();
+  assert.ok(dcClassicQs.includes('data-ui-skin="classic"'));
+  assert.ok(dcClassicQs.includes('data-ui-skin-btn="classic" aria-pressed="true"'));
+
+  const as = await makeInstance({}, "antora-supplemental");
+  const asModern = await (await as.req("/wiki/Main_Page")).text();
+  assert.ok(asModern.includes('data-theme-preset="antora-supplemental"'));
+  assert.ok(asModern.includes("ANTORA SUPPLEMENTAL WIKI"));
+  assert.ok(asModern.includes("Antora 3 extensions and reference, mapped."));
+
+  const asClassicQs = await (await as.req("/wiki/Main_Page?skin=classic")).text();
+  assert.ok(asClassicQs.includes('data-ui-skin="classic"'));
+
+  // Special:Settings exposes default_ui_skin and persists changes
+  const settingsHtml = await (await dc.req("/wiki/Special:Settings")).text();
+  assert.ok(settingsHtml.includes('name="default_ui_skin"'));
+  const pw = await hashPassword("PassWord123!");
+  const adminIns = await dc.adapter.execute(
+    "INSERT INTO users (username, email, password_hash, role, auth_provider) VALUES (?, ?, ?, 'admin', 'local')",
+    ["ryan", "ryan@example.test", pw]
+  );
+  const adminSess = await createSession(dc.adapter, adminIns.lastInsertRowid);
+  const adminCookie = buildSessionCookie(adminSess, true).split(";")[0];
+
+  const saveRes = await dc.req("/special/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Cookie: adminCookie },
+    body: "site_name=DevCentr+Wiki&docs_base_url=https%3A%2F%2Fdocs.devcentr.org&sticky_tables_default=on&default_ui_skin=classic&default_content_model=wikitext&edit_policy=members-only&backup_schedule=daily&backup_repo=&backup_branch=main&backup_path_prefix=wiki-backup",
+  });
+  assert.equal(saveRes.status, 302);
+
+  const afterClassic = await (await dc.req("/wiki/Main_Page")).text();
+  assert.ok(afterClassic.includes('data-default-ui-skin="classic"'));
+  assert.ok(afterClassic.includes('data-ui-skin="classic"'));
+
+  const overrideModern = await (await dc.req("/wiki/Main_Page?ui=modern")).text();
+  assert.ok(overrideModern.includes('data-ui-skin="modern"'));
+});

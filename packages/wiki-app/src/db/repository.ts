@@ -88,6 +88,7 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   site_name: "Antora Supplemental Wiki",
   docs_base_url: "https://docs.antora-supplemental.org",
   sticky_tables_default: "on",
+  default_ui_skin: "modern",
   default_content_model: "wikitext",
   edit_policy: "auth-required",
   backup_schedule: "daily",
