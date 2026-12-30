@@ -119,7 +119,7 @@ export function renderEditorBody(opts: {
         <button type="button" class="mw-tool-btn" data-insert="ref">&lt;ref&gt;</button>
         <button type="button" class="mw-tool-btn" data-insert="sig">~~~~</button>
         <span style="flex:1"></span>
-        <select id="mw-content-model" class="mw-select" style="height:1.8rem;font-size:0.78rem;" aria-label="Content model">
+        <select id="mw-content-model" class="mw-select mw-tool-select" aria-label="Content model">
           ${models.map((m) => `<option value="${m.id}"${m.id === opts.contentModel ? " selected" : ""}>${escapeHtml(m.label)}</option>`).join("")}
         </select>
         <button type="button" class="mw-tool-btn" id="mw-toggle-split">Split preview</button>
@@ -128,7 +128,7 @@ export function renderEditorBody(opts: {
       <div id="mw-format-mismatch-warning" class="mw-message-box mw-message-box-warning mw-format-mismatch-warning" role="alert"${showMismatch ? "" : " hidden"}>${mismatchHtml}</div>
 
       <div id="mw-editor-panes" class="mw-editor-panes is-split">
-        <textarea id="mw-editor-textarea" class="mw-editor-textarea" spellcheck="true" ${writable ? "" : "readonly"}>${escapeHtml(opts.initialContent)}</textarea>
+        <textarea id="mw-editor-textarea" class="mw-editor-textarea" aria-label="Page source editor" spellcheck="true" ${writable ? "" : "readonly"}>${escapeHtml(opts.initialContent)}</textarea>
         <div id="mw-editor-preview" class="mw-editor-preview mw-parser-output">
           <p style="color:var(--color-subtle)">Live preview loading…</p>
         </div>
@@ -188,14 +188,14 @@ export function renderEditorBody(opts: {
       </details>
 
       <div class="mw-editor-meta">
-        <label style="flex:1 1 18rem;display:flex;flex-direction:column;gap:0.2rem;font-size:0.8rem;">
+        <label class="mw-editor-meta-summary">
           <span>Edit summary</span>
           <input id="mw-edit-summary" class="mw-input" type="text" placeholder="Briefly describe your change…" maxlength="300" />
         </label>
-        <label style="display:inline-flex;align-items:center;gap:0.35rem;font-size:0.84rem;margin-top:1.1rem;">
+        <label class="mw-editor-meta-minor">
           <input id="mw-minor-edit" type="checkbox" /> Minor edit
         </label>
-        <div style="display:flex;gap:0.45rem;margin-top:1.1rem;">
+        <div class="mw-editor-meta-actions">
           <button type="button" class="hybrid-btn" id="mw-show-diff">Show changes</button>
           <button type="submit" class="hybrid-btn hybrid-btn-primary" id="mw-save-btn" ${writable ? "" : "disabled"}>${access === "pending" ? "Submit for review" : "Save page"}</button>
         </div>
@@ -205,7 +205,7 @@ export function renderEditorBody(opts: {
 
     <!-- Modals -->
     <div id="mw-modal-backdrop" class="mw-modal-backdrop" hidden>
-      <div class="mw-modal" role="dialog" aria-modal="true">
+      <div class="mw-modal" role="dialog" aria-modal="true" aria-labelledby="mw-modal-title">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem;">
           <h3 id="mw-modal-title" style="margin:0;">Insert</h3>
           <button type="button" class="hybrid-icon-btn" id="mw-modal-close" aria-label="Close">&times;</button>
@@ -303,11 +303,20 @@ export function renderEditorBody(opts: {
       updateMismatchWarning();
       refreshPreview();
     });
+    const splitBtn = document.getElementById('mw-toggle-split');
+    if (window.matchMedia && window.matchMedia('(max-width: 860px)').matches) {
+      panes.classList.remove('is-split');
+      prev.hidden = true;
+      splitBtn.setAttribute('aria-pressed', 'false');
+    } else {
+      splitBtn.setAttribute('aria-pressed', 'true');
+    }
     refreshPreview();
 
-    document.getElementById('mw-toggle-split').addEventListener('click', () => {
+    splitBtn.addEventListener('click', () => {
       const split = panes.classList.toggle('is-split');
       prev.hidden = !split;
+      splitBtn.setAttribute('aria-pressed', String(split));
       if (split) refreshPreview();
     });
 
@@ -329,14 +338,26 @@ export function renderEditorBody(opts: {
     const backdrop = document.getElementById('mw-modal-backdrop');
     const modalTitle = document.getElementById('mw-modal-title');
     const modalBody = document.getElementById('mw-modal-body');
-    const closeModal = () => { backdrop.hidden = true; };
+    let lastModalTrigger = null;
+    const closeModal = () => {
+      backdrop.hidden = true;
+      if (lastModalTrigger && typeof lastModalTrigger.focus === 'function') {
+        lastModalTrigger.focus();
+        lastModalTrigger = null;
+      }
+    };
     document.getElementById('mw-modal-close').addEventListener('click', closeModal);
     backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeModal(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !backdrop.hidden) closeModal();
+    });
 
     document.querySelectorAll('[data-open-modal]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const kind = btn.dataset.openModal;
+        lastModalTrigger = btn;
         backdrop.hidden = false;
+        document.getElementById('mw-modal-close').focus();
         if (kind === 'table') {
           modalTitle.textContent = 'Insert Sticky Wikitable';
           modalBody.innerHTML = '<div style="display:grid;gap:0.6rem;">' +
@@ -364,7 +385,7 @@ export function renderEditorBody(opts: {
           const res = await fetch('/api/v1/templates');
           const data = await res.json();
           const list = (data.templates || []).map((t) => {
-            const short = t.full_title.replace(/^Template:/, '');
+            const short = esc(t.full_title.replace(/^Template:/, ''));
             return '<button type="button" class="mw-tool-btn" style="margin:0.2rem;" data-tpl="' + short + '">' + short + '</button>';
           }).join('');
           modalBody.innerHTML = '<div>' + (list || 'No templates found.') + '</div>';
@@ -380,9 +401,9 @@ export function renderEditorBody(opts: {
             modalBody.innerHTML = '<p>No Antora manifest ingested yet. Run <code>antora-wiki antora-sync</code> to populate docs coordinates.</p>';
           } else {
             modalBody.innerHTML = pages.map((p) =>
-              '<div style="padding:0.45rem;border-bottom:1px solid var(--border-color-muted);display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">' +
-              '<div><strong>' + p.title + '</strong><br><code style="font-size:0.75rem;">' + p.coord + '</code></div>' +
-              '<button type="button" class="mw-tool-btn" data-coord="' + p.coord + '">Embed</button></div>'
+              '<div style="padding:0.45rem;border-bottom:1px solid var(--border-color-muted);display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">' +
+              '<div style="min-width:0;"><strong>' + esc(p.title) + '</strong><br><code style="font-size:0.75rem;">' + esc(p.coord) + '</code></div>' +
+              '<button type="button" class="mw-tool-btn" data-coord="' + esc(p.coord) + '">Embed</button></div>'
             ).join('');
             modalBody.querySelectorAll('[data-coord]').forEach((b) => {
               b.onclick = () => { insertText('{{#antora:' + b.dataset.coord + '}}', '', ''); closeModal(); };
@@ -436,7 +457,7 @@ export function renderEditorBody(opts: {
         });
         const data = await res.json();
         if (!res.ok) {
-          statusEl.innerHTML = '<span style="color:var(--color-destructive);">Error: ' + (data.error || res.statusText) + '</span>';
+          statusEl.innerHTML = '<span style="color:var(--color-destructive);">Error: ' + esc(data.error || res.statusText) + '</span>';
           saveBtn.disabled = false;
           return;
         }

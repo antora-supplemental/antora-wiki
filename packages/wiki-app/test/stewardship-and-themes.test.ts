@@ -223,4 +223,19 @@ test("dual-skin Modern default, ?ui= override, org-specific hero, and Special:Se
   const shellJs = readFileSync(join(appRoot, "public/assets/shell/js/hybrid-shell.js"), "utf8");
   assert.ok(shellJs.includes("mw-ui-skin-pop"));
   assert.ok(shellJs.includes("syncRadioGroup"));
+
+  // Round 1 & Round 2 mobile critique regression assertions
+  assert.ok(shellCss.includes(".hybrid-topbar-inner::before"));
+  assert.equal((shellCss.match(/\.skip-link \{/g) || []).length, 1);
+  assert.ok(shellCss.includes("html.dark-theme .hybrid-icon-btn:hover,\nhtml.skin-theme-clientpref-night .hybrid-icon-btn:hover") || shellCss.includes("html.dark-theme .hybrid-icon-btn:hover,\r\nhtml.skin-theme-clientpref-night .hybrid-icon-btn:hover"));
+  assert.ok(shellCss.includes("color-scheme: light;"));
+  assert.ok(vectorCss.includes(".mw-form-grid-2"));
+  assert.ok(vectorCss.includes(".mw-body a:not(.hybrid-btn)"));
+  assert.ok(vectorCss.includes("table-layout: fixed;"));
+  const modernCss = readFileSync(join(appRoot, "public/assets/shell/css/wiki-modern.css"), "utf8");
+  assert.ok(!/html\[data-ui-skin="modern"\] \.wikitable \{[^}]*overflow:\s*hidden/.test(modernCss));
+  assert.ok(settingsHtml.includes('class="mw-form-grid-2"'));
+  assert.ok(!settingsHtml.includes("grid-template-columns:1fr 1fr"));
+  assert.ok(dcModern.includes('class="skip-link"'));
+  assert.ok(dcModern.includes("icon-moon"));
 });

@@ -328,7 +328,7 @@ export function getModernPresetMeta(preset?: string): ModernPresetMeta {
       heroTitle: "Antora 3 extensions and reference, mapped.",
       heroSubtitle:
         "Fast-moving extension matrices, templates, and hybrid bridge catalogs in SQLite/D1 beside normative Git-backed Antora 3 documentation.",
-      searchPlaceholder: "Try Facto Stack, Sticky Headers, Wikitext, Valentus…",
+      searchPlaceholder: "Facto Stack, Sticky Tables…",
       brandMarkSvg: ANTORA_MARK_SVG,
       heroBackdropSvg: ANTORA_BACKDROP_SVG,
     };
@@ -339,7 +339,7 @@ export function getModernPresetMeta(preset?: string): ModernPresetMeta {
     heroTitle: "Developer references, continuously updated.",
     heroSubtitle:
       "Curated tool catalogs, vendor matrices, and living engineering references backed by SQLite/D1 beside normative Antora 3 docs.",
-    searchPlaceholder: "Try Windows PATH, GPU API, Package Registries…",
+    searchPlaceholder: "Windows PATH, GPU APIs…",
     brandMarkSvg: DEVCENTR_MARK_SVG,
     heroBackdropSvg: DEVCENTR_BACKDROP_SVG,
   };

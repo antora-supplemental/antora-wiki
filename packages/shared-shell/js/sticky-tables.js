@@ -249,18 +249,19 @@
 
   function enhanceTables(root) {
     const scope = root || document;
-    const tables = scope.querySelectorAll("table.wikitable, table.sticky-header, table.mw-sticky-header, .doc table.tableblock");
+    const tables = scope.querySelectorAll("table.wikitable, table.sticky-header, table.mw-sticky-header, table.mw-diff, .doc table.tableblock");
     tables.forEach((table) => {
+      if (table.closest(".mw-sticky-clone-bar")) return;
       hoistThead(table);
+      let wrap = table.closest(".mw-table-wrap");
+      if (!wrap && table.parentNode) {
+        wrap = document.createElement("div");
+        wrap.className = "mw-table-wrap";
+        table.parentNode.insertBefore(wrap, table);
+        wrap.appendChild(table);
+      }
       if (isStickyTarget(table)) {
         table.classList.add("mw-sticky-active");
-        let wrap = table.closest(".mw-table-wrap");
-        if (!wrap && table.parentNode) {
-          wrap = document.createElement("div");
-          wrap.className = "mw-table-wrap";
-          table.parentNode.insertBefore(wrap, table);
-          wrap.appendChild(table);
-        }
         updateRowOffsets(table);
         if (wrap) syncOverflowSticky(table, wrap);
       }

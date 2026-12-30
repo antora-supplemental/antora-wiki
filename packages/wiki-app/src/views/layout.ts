@@ -311,6 +311,7 @@ export function renderLayout(opts: LayoutOptions): string {
   ${opts.extraHead || ""}
 </head>
 <body class="mw-hybrid-body${opts.isMainPage ? " is-main-page" : ""}" id="top">
+  <a class="skip-link" href="#content">Skip to content</a>
   <header class="hybrid-topbar" role="banner">
     <div class="hybrid-topbar-inner">
       <a class="hybrid-brand" href="/wiki/Main_Page">
@@ -337,7 +338,8 @@ export function renderLayout(opts: LayoutOptions): string {
         </div>
         <a class="hybrid-btn hybrid-btn-primary" href="/wiki/Special:NewPage">+ New</a>
         <button id="hybrid-theme-toggle" class="hybrid-icon-btn" type="button" title="Toggle light/dark theme" aria-label="Toggle light/dark theme" aria-pressed="false">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
         </button>
         <div class="wiki-prefs-wrap">
           <button id="wiki-prefs-toggle" class="hybrid-icon-btn" type="button" title="Reading preferences &amp; tools" aria-label="Reading preferences and tools" aria-expanded="false" aria-controls="wiki-prefs-popover">
@@ -409,13 +411,13 @@ export function renderLayout(opts: LayoutOptions): string {
         <div class="mw-page-container-inner">
           <aside class="vector-column-start" aria-label="Contents and navigation">
             <div class="vector-sidebar-tabs" role="tablist">
-              <button type="button" class="vector-sidebar-tab is-active" data-sidebar-tab="toc" role="tab">Contents</button>
-              <button type="button" class="vector-sidebar-tab" data-sidebar-tab="tree" role="tab">Explore</button>
+              <button type="button" class="vector-sidebar-tab is-active" data-sidebar-tab="toc" role="tab" aria-selected="true" aria-controls="sidebar-panel-toc" id="sidebar-tab-toc">Contents</button>
+              <button type="button" class="vector-sidebar-tab" data-sidebar-tab="tree" role="tab" aria-selected="false" aria-controls="sidebar-panel-tree" id="sidebar-tab-tree">Explore</button>
             </div>
-            <div data-sidebar-panel="toc">
+            <div data-sidebar-panel="toc" id="sidebar-panel-toc" role="tabpanel" aria-labelledby="sidebar-tab-toc">
               ${tocHtml}
             </div>
-            <div data-sidebar-panel="tree" hidden>
+            <div data-sidebar-panel="tree" id="sidebar-panel-tree" role="tabpanel" aria-labelledby="sidebar-tab-tree" hidden>
               ${opts.treePages ? renderPageTree(opts.treePages, opts.currentSlug) : ""}
               <div class="mw-tree-ns">
                 <div class="mw-tree-ns-title">Special</div>

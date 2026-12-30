@@ -26,6 +26,25 @@
   .mw-table-wrap.is-overflowing {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
+    box-shadow: inset -10px 0 10px -10px rgba(15, 23, 42, 0.28);
+  }
+
+  /* Avoid double/displaced native sticky thead inside horizontal scroll containers */
+  .mw-table-wrap.is-overflowing table > thead > tr > th,
+  .mw-table-wrap.is-overflowing table.mw-sticky-active > thead > tr > th {
+    position: static;
+  }
+
+  @media (max-width: 680px) {
+    .mw-table-wrap {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-x: contain;
+    }
+    .mw-table-wrap table > thead > tr > th,
+    .mw-table-wrap table.mw-sticky-active > thead > tr > th {
+      position: static;
+    }
   }
 
   .mw-parser-output table.wikitable.sticky-header > thead > tr > th,

@@ -188,6 +188,16 @@
       });
     });
 
+    if (window.matchMedia) {
+      const mql = window.matchMedia("(prefers-color-scheme: dark)");
+      const onSchemeChange = () => {
+        if ((localStorage.getItem("antora-theme-mode") || "system") === "system") {
+          applyTheme("system");
+        }
+      };
+      if (typeof mql.addEventListener === "function") mql.addEventListener("change", onSchemeChange);
+    }
+
     const fontSel = 'input[name="mw-font-size"], input[name="mw-font-size-pop"]';
     syncRadioGroup(fontSel, savedSize);
     document.querySelectorAll(fontSel).forEach((r) => {
@@ -234,12 +244,16 @@
   }
 
   function initSidebarTabs() {
-    const tabs = document.querySelectorAll("[data-sidebar-tab]");
+    const tabs = Array.from(document.querySelectorAll("[data-sidebar-tab]"));
     const panels = document.querySelectorAll("[data-sidebar-panel]");
     tabs.forEach((tab) => {
       tab.addEventListener("click", () => {
         const target = tab.getAttribute("data-sidebar-tab");
-        tabs.forEach((t) => t.classList.toggle("is-active", t === tab));
+        tabs.forEach((t) => {
+          const active = t === tab;
+          t.classList.toggle("is-active", active);
+          t.setAttribute("aria-selected", String(active));
+        });
         panels.forEach((p) => {
           p.hidden = p.getAttribute("data-sidebar-panel") !== target;
         });

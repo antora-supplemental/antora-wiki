@@ -82,19 +82,16 @@ export function renderArticleBody(opts: {
     .filter(Boolean)
     .join(" ");
 
-  const hasLeadContent = Boolean(audience || usageContext || metaBadges);
+  const hasLeadDetails = Boolean(audience || usageContext);
+  const inlineMetaBadges = showContextLead && !hasLeadDetails ? metaBadges : "";
   const contextLeadHtml =
-    showContextLead && hasLeadContent
+    showContextLead && hasLeadDetails
       ? `<section class="mw-page-context-lead" aria-label="Page context">
           ${metaBadges ? `<div class="mw-page-context-badges">${metaBadges}</div>` : ""}
-          ${
-            audience || usageContext
-              ? `<dl class="mw-page-context-dl">
-                  ${audience ? `<dt>Audience role</dt><dd>${escapeHtml(audience)}</dd>` : ""}
-                  ${usageContext ? `<dt>Usage context</dt><dd>${escapeHtml(usageContext)}</dd>` : ""}
-                </dl>`
-              : ""
-          }
+          <dl class="mw-page-context-dl">
+            ${audience ? `<dt>Audience role</dt><dd>${escapeHtml(audience)}</dd>` : ""}
+            ${usageContext ? `<dt>Usage context</dt><dd>${escapeHtml(usageContext)}</dd>` : ""}
+          </dl>
         </section>`
       : "";
 
@@ -166,6 +163,7 @@ export function renderArticleBody(opts: {
       <div class="vector-page-titlebar-meta">
         ${statusBadge}
         ${modelBadge}
+        ${inlineMetaBadges}
       </div>
     </div>
 

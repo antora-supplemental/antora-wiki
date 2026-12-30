@@ -42,7 +42,7 @@ export function renderAllPages(pages: Array<{ full_title: string; slug: string; 
     )
     .join("");
   return `<article class="mw-body">${pageHeader("Special:AllPages", `${pages.length} pages`)}
-    <form method="get" action="/wiki/Special:AllPages" style="margin:0.85rem 0;display:flex;gap:0.5rem;align-items:center;">
+    <form method="get" action="/wiki/Special:AllPages" style="margin:0.85rem 0;display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
       <label for="ns-filter">Namespace:</label>
       <select id="ns-filter" name="ns" class="mw-select">${nsOpts.map(([v, l]) => `<option value="${v}"${String(selectedNs ?? "") === v ? " selected" : ""}>${l}</option>`).join("")}</select>
       <button type="submit" class="hybrid-btn">Filter</button>
@@ -79,8 +79,8 @@ export function renderUnifiedSearch(data: {
 
   return `<article class="mw-body">${pageHeader("Special:Search", "Unified FTS5")}
     <form method="get" action="/wiki/Special:Search" style="display:flex;gap:0.5rem;margin:0.9rem 0;flex-wrap:wrap;" toolname="special_search_form" tooldescription="Search across both live wiki pages and Antora 3 docs">
-      <input class="mw-input" type="search" name="q" value="${escapeHtml(data.query)}" placeholder="Search Wiki &amp; Antora 3 Docs…" style="flex:1;min-width:14rem;" />
-      <select name="scope" class="mw-select">
+      <input class="mw-input" type="search" name="q" value="${escapeHtml(data.query)}" placeholder="Search Wiki &amp; Antora 3 Docs…" aria-label="Search query" style="flex:1 1 12rem;min-width:0;width:100%;" />
+      <select name="scope" class="mw-select" aria-label="Search scope">
         <option value="all"${data.scope === "all" ? " selected" : ""}>All sources (Wiki + Docs)</option>
         <option value="wiki"${data.scope === "wiki" ? " selected" : ""}>Live Wiki only</option>
         <option value="docs"${data.scope === "docs" ? " selected" : ""}>Antora 3 Docs only</option>
@@ -181,7 +181,7 @@ export function renderSettingsPage(opts: {
       <h2 style="margin:0;">General &amp; Git Backup Settings</h2>
       <label style="display:grid;gap:0.2rem;"><span>Site name</span><input class="mw-input" name="site_name" value="${escapeHtml(s.site_name)}" ${canAdmin ? "" : "disabled"} /></label>
       <label style="display:grid;gap:0.2rem;"><span>Linked Antora 3 Docs URL</span><input class="mw-input" name="docs_base_url" value="${escapeHtml(s.docs_base_url)}" ${canAdmin ? "" : "disabled"} /></label>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+      <div class="mw-form-grid-2">
         <label style="display:grid;gap:0.2rem;"><span>Default interface theme</span>
           <select class="mw-select" name="default_ui_skin" ${canAdmin ? "" : "disabled"}>
             <option value="modern"${(opts.defaultUiSkin || s.default_ui_skin || "modern") !== "classic" ? " selected" : ""}>Modern (clean Fluent layout — default)</option>
@@ -212,7 +212,7 @@ export function renderSettingsPage(opts: {
         </select>
         <span style="font-size:0.76rem;color:var(--color-subtle);">New pages default to this format. Opening or creating a page in a different format shows a mismatch warning in the editor.</span>
       </label>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+      <div class="mw-form-grid-2">
         <label style="display:grid;gap:0.2rem;"><span>Automated Git backup schedule</span>
           <select class="mw-select" name="backup_schedule" ${canAdmin ? "" : "disabled"}>
             <option value="off"${s.backup_schedule === "off" ? " selected" : ""}>Off (manual only)</option>
@@ -222,7 +222,7 @@ export function renderSettingsPage(opts: {
         </label>
         <label style="display:grid;gap:0.2rem;"><span>Backup branch</span><input class="mw-input" name="backup_branch" value="${escapeHtml(s.backup_branch)}" ${canAdmin ? "" : "disabled"} /></label>
       </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+      <div class="mw-form-grid-2">
         <label style="display:grid;gap:0.2rem;"><span>GitHub backup repo (<code>owner/repo</code>)</span><input class="mw-input" name="backup_repo" placeholder="Example: ${escapeHtml(exampleRepo)}" value="${escapeHtml(s.backup_repo)}" ${canAdmin ? "" : "disabled"} /><span style="font-size:0.76rem;color:var(--color-subtle);">${effectiveBackupRepo ? `Active target: <strong>${escapeHtml(effectiveBackupRepo)}</strong>` : "<strong>Unconfigured (empty):</strong> placeholder text is an example only — type <code>owner/repo</code> and click Save settings."}</span></label>
         <label style="display:grid;gap:0.2rem;"><span>Repo path prefix</span><input class="mw-input" name="backup_path_prefix" value="${escapeHtml(s.backup_path_prefix)}" ${canAdmin ? "" : "disabled"} /></label>
       </div>
@@ -252,8 +252,8 @@ export function renderSettingsPage(opts: {
 
     <h2>Agent &amp; CLI API Tokens</h2>
     ${canAdmin ? `<form method="post" action="/special/tokens" style="display:flex;gap:0.5rem;margin-bottom:0.75rem;flex-wrap:wrap;">
-      <input class="mw-input" name="label" placeholder="Token label (e.g., cursor-agent)" required />
-      <select class="mw-select" name="role"><option value="agent">agent (edit &amp; sync)</option><option value="admin">admin (full access)</option></select>
+      <input class="mw-input" name="label" placeholder="Token label (e.g., cursor-agent)" aria-label="Token label" required />
+      <select class="mw-select" name="role" aria-label="Token role"><option value="agent">agent (edit &amp; sync)</option><option value="admin">admin (full access)</option></select>
       <button type="submit" class="hybrid-btn hybrid-btn-primary">Create token</button>
     </form>` : ""}
     <table class="wikitable" style="width:100%;">
@@ -299,12 +299,12 @@ export function renderPendingChangesPage(opts: {
         ${
           item.status === "pending" && opts.canReview
             ? `<div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
-                <form method="post" action="/special/pending/${item.id}/approve" style="display:flex;gap:0.4rem;margin:0;">
-                  <input class="mw-input" name="note" placeholder="Optional approval note" style="height:2rem;font-size:0.82rem;" />
+                <form method="post" action="/special/pending/${item.id}/approve" style="display:flex;gap:0.4rem;margin:0;flex-wrap:wrap;width:100%;">
+                  <input class="mw-input" name="note" placeholder="Optional approval note" aria-label="Approval note" style="flex:1 1 10rem;min-width:0;" />
                   <button type="submit" class="hybrid-btn hybrid-btn-primary">Approve &amp; publish</button>
                 </form>
-                <form method="post" action="/special/pending/${item.id}/reject" style="display:flex;gap:0.4rem;margin:0;">
-                  <input class="mw-input" name="note" placeholder="Reason for rejecting" style="height:2rem;font-size:0.82rem;" />
+                <form method="post" action="/special/pending/${item.id}/reject" style="display:flex;gap:0.4rem;margin:0;flex-wrap:wrap;width:100%;">
+                  <input class="mw-input" name="note" placeholder="Reason for rejecting" aria-label="Rejection reason" style="flex:1 1 10rem;min-width:0;" />
                   <button type="submit" class="hybrid-btn">Reject</button>
                 </form>
               </div>`

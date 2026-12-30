@@ -1764,7 +1764,7 @@ export function createWikiApp(getDb: (env: WikiEnv) => DbAdapter, opts?: { fetch
           await buildPageLayout(c, repo, {
             title: "Special:NewPage",
             canonicalPath: "/wiki/Special:NewPage",
-            bodyHtml: `<article class="mw-body"><div class="vector-page-titlebar"><h1 class="firstHeading">Create a new page</h1></div><form method="get" action="/wiki/Special:GoEdit" style="margin-top:1rem;display:flex;gap:0.5rem;flex-wrap:wrap;"><input class="mw-input" name="title" placeholder="e.g., Reference:My_New_Page" required style="flex:1;min-width:16rem;" /><button class="hybrid-btn hybrid-btn-primary" type="submit">Start editing</button></form></article>`,
+            bodyHtml: `<article class="mw-body"><div class="vector-page-titlebar"><h1 class="firstHeading">Create a new page</h1></div><form method="get" action="/wiki/Special:GoEdit" style="margin-top:1rem;display:flex;gap:0.5rem;flex-wrap:wrap;"><input class="mw-input" name="title" placeholder="e.g., Reference:My_New_Page" aria-label="New page title" required style="flex:1 1 12rem;min-width:0;width:100%;" /><button class="hybrid-btn hybrid-btn-primary" type="submit">Start editing</button></form></article>`,
           })
         );
       }

@@ -622,9 +622,11 @@ html[data-ui-skin="modern"] .mw-message-box {
 }
 
 html[data-ui-skin="modern"] .wikitable {
-  border-radius: 10px;
-  overflow: hidden;
   border-color: var(--modern-border);
+}
+
+html[data-ui-skin="modern"] .mw-table-wrap {
+  border-radius: 10px;
 }
 
 html[data-ui-skin="modern"] .navbox {
@@ -671,14 +673,40 @@ html[data-ui-skin="modern"] table.sticky-header thead th {
 }
 
 @media (max-width: 680px) {
+  html[data-ui-skin="modern"] {
+    --hybrid-sticky-top: 5.5rem;
+    --mw-sticky-header-offset: 5.5rem;
+  }
   html[data-ui-skin="modern"] .hybrid-search-form {
-    height: 2rem;
+    height: 2.15rem;
+  }
+  html[data-ui-skin="modern"] .wiki-modern-hero-search-input {
+    font-size: 1rem;
+  }
+  html[data-ui-skin="modern"] .wiki-modern-hero-bg {
+    opacity: 0.28;
+  }
+  html[data-ui-skin="modern"].dark-theme .wiki-modern-hero-bg,
+  html[data-ui-skin="modern"].skin-theme-clientpref-night .wiki-modern-hero-bg {
+    opacity: 0.28;
   }
   html[data-ui-skin="modern"] .vector-page-toolbar {
     padding-bottom: 0.55rem;
   }
+  html[data-ui-skin="modern"] .vector-menu-tabs li a {
+    padding: 0.3rem 0.52rem;
+    font-size: 0.79rem;
+  }
   html[data-ui-skin="modern"] .vector-menu-tabs + .vector-menu-tabs {
     border-left-color: var(--modern-border);
+  }
+}
+
+@media (max-width: 440px) {
+  html[data-ui-skin="modern"] .wiki-modern-hero-links {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem 0.75rem;
   }
 }
 
