@@ -17,6 +17,6 @@
     "dev": "pnpm --filter @antora-supplemental/wiki-app dev",
     "demo:antora": "node demo-antora/build-demo.mjs",
     "deploy": "pnpm --filter @antora-supplemental/wiki-app deploy",
-    "verify:all": "pnpm typecheck && pnpm test && pnpm build"
+    "verify:all": "pnpm build && pnpm typecheck && pnpm test"
   }
 }
