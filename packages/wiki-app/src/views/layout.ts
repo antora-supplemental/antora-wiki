@@ -315,7 +315,7 @@ export function renderLayout(opts: LayoutOptions): string {
     <div class="hybrid-topbar-inner">
       <a class="hybrid-brand" href="/wiki/Main_Page">
         <span class="hybrid-brand-mark" aria-hidden="true">${modernMeta.brandMarkSvg}</span>
-        <span>${escapeHtml(opts.siteName)}</span>
+        <span class="hybrid-brand-title">${escapeHtml(opts.siteName)}</span>
         <span class="hybrid-brand-sub">Hybrid Antora 3</span>
       </a>
       <nav class="hybrid-switcher" aria-label="Surface switcher">
@@ -345,6 +345,10 @@ export function renderLayout(opts: LayoutOptions): string {
           </button>
           <div id="wiki-prefs-popover" class="wiki-prefs-popover" role="dialog" aria-label="Reading preferences" hidden>
             <p class="wiki-prefs-heading">Reading Preferences</p>
+            <div class="wiki-prefs-mobile-actions">
+              <a class="hybrid-btn" href="/wiki/Special:Settings">Settings</a>
+              ${authControl}
+            </div>
             <div class="wiki-prefs-group">
               <span class="wiki-prefs-label">Interface</span>
               <div class="wiki-prefs-seg">
@@ -389,10 +393,10 @@ export function renderLayout(opts: LayoutOptions): string {
             </div>
           </div>
         </div>
-        <a class="hybrid-icon-btn" href="/wiki/Special:Settings" title="Settings &amp; Backups" aria-label="Settings and Backups">
+        <a class="hybrid-icon-btn hybrid-action-settings" href="/wiki/Special:Settings" title="Settings &amp; Backups" aria-label="Settings and Backups">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </a>
-        ${authControl}
+        <span class="hybrid-action-auth">${authControl}</span>
       </div>
     </div>
   </header>

@@ -646,7 +646,7 @@ html[data-ui-skin="modern"] .hybrid-footer {
 /* Modern Sticky Table Headers keep flush offset under 3.5rem topbar */
 html[data-ui-skin="modern"] .wikitable thead th,
 html[data-ui-skin="modern"] table.sticky-header thead th {
-  top: var(--hybrid-topbar-h);
+  top: var(--mw-sticky-header-offset, var(--hybrid-topbar-h));
 }
 
 /* Responsive adjustments */
@@ -666,6 +666,12 @@ html[data-ui-skin="modern"] table.sticky-header thead th {
   }
   html[data-ui-skin="modern"] .mw-content-container {
     padding: 1.25rem 1.15rem;
+  }
+}
+
+@media (max-width: 680px) {
+  html[data-ui-skin="modern"] .hybrid-search-form {
+    height: 2rem;
   }
 }
 

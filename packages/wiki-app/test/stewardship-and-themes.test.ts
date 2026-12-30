@@ -196,4 +196,15 @@ test("dual-skin Modern default, ?ui= override, org-specific hero, and Special:Se
 
   const overrideModern = await (await dc.req("/wiki/Main_Page?ui=modern")).text();
   assert.ok(overrideModern.includes('data-ui-skin="modern"'));
+
+  // Mobile 2-line topbar wrapping & collapse hooks
+  assert.ok(dcModern.includes('class="hybrid-brand-title"'));
+  assert.ok(dcModern.includes('class="hybrid-icon-btn hybrid-action-settings"'));
+  assert.ok(dcModern.includes('class="hybrid-action-auth"'));
+  assert.ok(dcModern.includes('class="wiki-prefs-mobile-actions"'));
+
+  const shellCss = readFileSync(join(appRoot, "public/assets/shell/css/hybrid-shell.css"), "utf8");
+  assert.ok(shellCss.includes("@media (max-width: 960px)"));
+  assert.ok(shellCss.includes("@media (max-width: 680px)"));
+  assert.ok(shellCss.includes("flex-wrap: wrap"));
 });

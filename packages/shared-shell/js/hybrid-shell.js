@@ -470,9 +470,36 @@
     }
   }
 
+  function initTopbarHeightSync() {
+    const topbar = document.querySelector(".hybrid-topbar");
+    if (!topbar) return;
+    let lastHeight = 0;
+
+    function sync() {
+      const h = Math.ceil(topbar.getBoundingClientRect().height);
+      if (h > 0 && h !== lastHeight) {
+        lastHeight = h;
+        document.documentElement.style.setProperty("--hybrid-sticky-top", h + "px");
+        document.documentElement.style.setProperty("--mw-sticky-header-offset", h + "px");
+        if (window.AntoraWikiStickyTables) {
+          window.AntoraWikiStickyTables.enhance(document);
+        }
+      }
+    }
+
+    sync();
+    if (typeof ResizeObserver === "function") {
+      const ro = new ResizeObserver(sync);
+      ro.observe(topbar);
+    } else {
+      window.addEventListener("resize", sync, { passive: true });
+    }
+  }
+
   function boot() {
     initUiSkin();
     initAppearance();
+    initTopbarHeightSync();
     initPrefsPopover();
     initSidebarTabs();
     initTocScrollSpy();
