@@ -234,6 +234,8 @@ test("dual-skin Modern default, ?ui= override, org-specific hero, and Special:Se
   assert.ok(vectorCss.includes("table-layout: fixed;"));
   const modernCss = readFileSync(join(appRoot, "public/assets/shell/css/wiki-modern.css"), "utf8");
   assert.ok(!/html\[data-ui-skin="modern"\] \.wikitable \{[^}]*overflow:\s*hidden/.test(modernCss));
+  assert.ok(shellCss.includes("flex: 1 1 0%;"));
+  assert.ok(modernCss.includes("position: static;"));
   assert.ok(settingsHtml.includes('class="mw-form-grid-2"'));
   assert.ok(!settingsHtml.includes("grid-template-columns:1fr 1fr"));
   assert.ok(dcModern.includes('class="skip-link"'));

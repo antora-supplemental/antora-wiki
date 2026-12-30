@@ -677,6 +677,9 @@ html[data-ui-skin="modern"] table.sticky-header thead th {
     --hybrid-sticky-top: 5.5rem;
     --mw-sticky-header-offset: 5.5rem;
   }
+  html[data-ui-skin="modern"] .wiki-prefs-wrap {
+    position: static;
+  }
   html[data-ui-skin="modern"] .hybrid-search-form {
     height: 2.15rem;
   }

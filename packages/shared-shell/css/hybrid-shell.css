@@ -907,10 +907,12 @@ html.skin-theme-clientpref-night #hybrid-theme-toggle .icon-moon {
     order: 9;
     flex-basis: 100%;
     height: 0;
+    margin-block: -0.2rem;
   }
   .hybrid-brand {
     order: 1;
-    flex: 1 1 auto;
+    flex: 1 1 0%;
+    overflow: hidden;
     margin-right: 0;
     min-width: 0;
     font-size: 0.92rem;
@@ -918,6 +920,8 @@ html.skin-theme-clientpref-night #hybrid-theme-toggle .icon-moon {
   }
   .hybrid-actions {
     order: 2;
+    margin-left: auto;
+    flex-shrink: 0;
     gap: 0.2rem;
   }
   .hybrid-actions .hybrid-btn {
@@ -936,7 +940,7 @@ html.skin-theme-clientpref-night #hybrid-theme-toggle .icon-moon {
   }
   .wiki-prefs-wrap {
     display: inline-flex;
-    position: relative;
+    position: static;
   }
   .wiki-prefs-mobile-actions {
     display: flex;

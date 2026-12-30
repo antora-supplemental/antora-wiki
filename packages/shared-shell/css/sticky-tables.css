@@ -19,8 +19,13 @@
   /* Ensure sticky ancestors use clip (not hidden/auto) when not horizontally overflowing */
   .mw-table-wrap {
     max-width: 100%;
+    margin: 1em 0;
     overflow-x: clip;
     position: relative;
+  }
+
+  .mw-table-wrap > .wikitable {
+    margin: 0;
   }
 
   .mw-table-wrap.is-overflowing {
