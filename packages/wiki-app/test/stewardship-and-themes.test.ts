@@ -237,6 +237,13 @@ test("dual-skin Modern default, ?ui= override, org-specific hero, and Special:Se
   assert.ok(!/html\[data-ui-skin="modern"\] \.wikitable \{[^}]*overflow:\s*hidden/.test(modernCss));
   assert.ok(shellCss.includes("flex: 1 1 0%;"));
   assert.ok(modernCss.includes("position: static;"));
+  // At 1180px Classic hides the sidebar. Modern must drop the 14.5rem first track
+  // or the article is squeezed into that empty column.
+  const modern1180Start = modernCss.lastIndexOf("@media (max-width: 1180px)");
+  assert.ok(modern1180Start >= 0, "modern CSS missing 1180px media query");
+  const modern1180 = modernCss.slice(modern1180Start, modern1180Start + 900);
+  assert.ok(modern1180.includes("html[data-ui-skin=\"modern\"] .mw-page-container-inner"));
+  assert.ok(modern1180.includes("grid-template-columns: minmax(0, 1fr);"));
   assert.ok(settingsHtml.includes('class="mw-form-grid-2"'));
   assert.ok(!settingsHtml.includes("grid-template-columns:1fr 1fr"));
   assert.ok(dcModern.includes('class="skip-link"'));

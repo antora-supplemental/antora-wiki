@@ -733,6 +733,12 @@ html[data-ui-skin="modern"] table.sticky-header thead th {
 }
 
 @media (max-width: 1180px) {
+  /* Classic hides the left column at this width and the hamburger drawer takes over.
+     Modern still kept a 14.5rem first grid track. A hidden sidebar is removed from
+     grid placement, so the article fell into that empty 14.5rem track. */
+  html[data-ui-skin="modern"] .mw-page-container-inner {
+    grid-template-columns: minmax(0, 1fr);
+  }
   html[data-ui-skin="modern"] .vector-column-start.is-drawer-open,
   html[data-ui-skin="modern"] body.is-main-page .vector-column-start.is-drawer-open {
     display: block;
